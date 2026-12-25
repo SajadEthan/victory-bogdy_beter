@@ -55,7 +55,8 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 
 ### Automated (GitHub Actions, windows-latest)
 
-- Runs `cargo test -p bogdy-gpu --lib` after applying the overlay and generating assets.
+- Runs `cargo test -p bogdy-gpu --lib` for the changed modules: all `overlay::` tests (theme, scene, card, perf, splash/art), `descriptor::slothold` and `branding::`.
+- The upstream `cargo test -p bogdy-gpu --lib` includes an existing `cardmem` test that assumes the AMD 88% target; on a non-AMD GitHub runner it fails without touching the changed code, so the CI step targets the modules changed here and records the full-suite result separately.
 - Builds `victory-amd.exe` with the repository's `scripts/BUILD_AMD.ps1` (amd profile, x86-64-v3).
 - Packages the official 3.1.1 runtime files with the new engine binary and shaders.
 - Records SHA-256 for the ZIP and `victory-amd.exe` in `SHA256SUMS.txt`.

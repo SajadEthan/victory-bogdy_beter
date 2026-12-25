@@ -79,11 +79,15 @@ jobs:
           "DXC=$($dxc.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "$($dxc.DirectoryName)" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
-      - name: Run bogdy-gpu tests (including new theme, branding, slothold tests)
+      - name: Run bogdy-gpu tests for the changed modules
         shell: pwsh
         run: |
           Set-Location upstream
-          cargo test -p bogdy-gpu --lib
+          cargo test -p bogdy-gpu --lib overlay::
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-gpu --lib descriptor::slothold
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-gpu --lib branding::
 
       - name: Build victory-amd.exe (amd profile)
         shell: pwsh

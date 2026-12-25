@@ -1,0 +1,88 @@
+param(
+    [Parameter(Mandatory)][string]$Upstream,
+    [Parameter(Mandatory)][string]$RepoRoot,
+    [Parameter(Mandatory)][string]$Dist
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$version = 'v3.1.1'
+$tag = 'cyberpunk-rdna2-core-1'
+$work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
+if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+New-Item -ItemType Directory -Force $work, $Dist | Out-Null
+
+$artifact = Get-ChildItem -LiteralPath (Join-Path $Upstream 'build\artifacts') -Directory |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $artifact) { throw 'No BUILD_AMD.ps1 artifact found.' }
+$exe = Join-Path $artifact.FullName 'victory-amd.exe'
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Missing $exe" }
+
+# The official 3.1.1 package supplies D3D12Core, FSR/XeSS DLLs, scripts, menu and
+# the untouched game-facing layout. The engine binary and shaders are replaced.
+$parts = @(
+    "victory-bogdy-$version-windows-x64-x86-64-v3.zip.001",
+    "victory-bogdy-$version-windows-x64-x86-64-v3.zip.002",
+    "victory-bogdy-$version-windows-x64-x86-64-v3.zip.003",
+    "victory-bogdy-$version-windows-x64-x86-64-v3.zip.004"
+)
+$baseZip = Join-Path $work 'base.zip'
+$out = [IO.File]::Create($baseZip)
+try {
+    foreach ($name in $parts) {
+        $path = Join-Path $work $name
+        $url = "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/$version/$name"
+        Write-Host "Downloading $url"
+        Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing
+        $in = [IO.File]::OpenRead($path)
+        try { $in.CopyTo($out) } finally { $in.Dispose() }
+        Remove-Item -LiteralPath $path -Force
+    }
+} finally {
+    $out.Dispose()
+}
+
+$package = Join-Path $work 'package'
+Expand-Archive -LiteralPath $baseZip -DestinationPath $package -Force
+if (-not (Test-Path -LiteralPath (Join-Path $package 'victory-amd.exe'))) {
+    $inner = Get-ChildItem -LiteralPath $package -Directory | Select-Object -First 1
+    if (-not $inner) { throw 'Base package extracted empty.' }
+    $package = $inner.FullName
+}
+
+Copy-Item -LiteralPath $exe -Destination (Join-Path $package 'victory-amd.exe') -Force
+Copy-Item -LiteralPath (Join-Path $artifact.FullName 'build-info.json') -Destination (Join-Path $package 'build-info.json') -Force
+foreach ($set in 'shader-replace', 'shader-replace-amd') {
+    $to = Join-Path $package $set
+    if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $artifact.FullName $set) -Destination $to -Recurse -Force
+}
+
+$docs = Join-Path $RepoRoot 'docs'
+Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-README.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'ROLLBACK.md') -Destination (Join-Path $package 'ROLLBACK.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'TEST-REPORT.md') -Destination (Join-Path $package 'TEST-REPORT.md') -Force
+
+$brandCmd = Join-Path $package 'RUN-CYBERPUNK-RDNA2.cmd'
+@'
+@echo off
+setlocal
+call "%~dp0PLAY.cmd" %*
+exit /b %ERRORLEVEL%
+'@ | Set-Content -LiteralPath $brandCmd -Encoding ascii
+
+$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core.zip"
+$zip = Join-Path $Dist $zipName
+if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+
+function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+$zipSha = Get-Sha256 $zip
+$exeSha = Get-Sha256 (Join-Path $package 'victory-amd.exe')
+"$zipSha  $zipName`n$exeSha  victory-amd.exe" | Set-Content -LiteralPath (Join-Path $Dist 'SHA256SUMS.txt') -Encoding ascii
+$meta = [ordered]@{ tag = $tag; zip = $zipName; zip_sha256 = $zipSha; exe_sha256 = $exeSha; commit = (Get-Content -LiteralPath (Join-Path $artifact.FullName 'build-info.json') -Raw | ConvertFrom-Json).commit }
+$meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Dist 'release-meta.json') -Encoding utf8
+Write-Output "ZIP=$zip"
+Write-Output "SHA256=$zipSha"
+Write-Output "EXE_SHA256=$exeSha"

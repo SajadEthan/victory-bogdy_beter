@@ -203,10 +203,10 @@ def main():
     emblem = draw_emblem((1914, 1190))
     emblem.save(assets / "splash-emblem.png", optimize=True)
 
-    splash_word = draw_wordmark(140, width=1820)
+    splash_word = draw_wordmark(140)
     splash_word.save(assets / "splash-wordmark.png", optimize=True)
 
-    overlay_word = draw_wordmark(80, exact=(800, 80))
+    overlay_word = draw_wordmark(80, exact=(1020, 80))
     (assets / "bogdy-vi-wordmark.rgba").write_bytes(overlay_word.tobytes())
 
     mark = emblem.copy()

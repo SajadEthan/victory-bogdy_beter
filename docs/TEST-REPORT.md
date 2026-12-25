@@ -40,13 +40,13 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 - `crates/bogdy-gpu/src/overlay/splash.rs`
   - Start picture byline is `CYBERPUNK-RDNA2`; bar track uses the new theme ground; no change to shader counting, timing, or pipeline stages.
 - `crates/bogdy-gpu/src/overlay/scene.rs`
-  - Wordmark metadata is `CYBERPUNK-RDNA2`; embedded sprite width is 800 for the new 800×80 overlay wordmark.
+  - Wordmark metadata is `CYBERPUNK-RDNA2`; embedded sprite width is 1020 for the new 1020×80 overlay wordmark.
 - `crates/bogdy-gpu/src/overlay/card.rs`, `overlay/perf.rs`
   - Updated tests for the new wordmark; F9 metrics and layout logic untouched.
 - `crates/bogdy-gpu/src/branding.rs`
   - Window title: `cyberpunk-rdna2`; product name: `CYBERPUNK-RDNA2`.
 - `brand/make_assets.py` + `brand/Orbitron-Bold.ttf`
-  - Generates `splash-emblem.png` (1914×1190), `splash-wordmark.png` (height 140), `bogdy-vi-logo-128.rgba` (128×128), `bogdy-vi-wordmark.rgba` (800×80) and multi-size `bogdy-vi.ico`.
+  - Generates `splash-emblem.png` (1914×1190), `splash-wordmark.png` (height 140), `bogdy-vi-logo-128.rgba` (128×128), `bogdy-vi-wordmark.rgba` (1020×80) and multi-size `bogdy-vi.ico`.
   - Emblem: neon V frame, sunset disc, city skyline with lit windows, palm silhouettes, magenta/cyan glow.
   - Wordmark: Orbitron text with cyan-white-magenta-violet gradient.
   - Orbitron is used under SIL OFL 1.1 (`brand/OFL-Orbitron.txt`).

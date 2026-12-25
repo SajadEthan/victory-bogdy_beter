@@ -153,7 +153,7 @@ impl Scene {
 /// What the wordmark's sprite reads.
 pub const WORDMARK_TEXT: &str = "CYBERPUNK-RDNA2";
 /// The wordmark's sprite: straight RGBA drawn by `brand/make_assets.py`.
-const WORDMARK: Sprite = Sprite { rgba: include_bytes!("../../assets/bogdy-vi-wordmark.rgba"), width: 800, height: 80 };
+const WORDMARK: Sprite = Sprite { rgba: include_bytes!("../../assets/bogdy-vi-wordmark.rgba"), width: 1020, height: 80 };
 
 /// The wordmark's width at `height`.
 pub fn wordmark_width(height: f32) -> f32 {

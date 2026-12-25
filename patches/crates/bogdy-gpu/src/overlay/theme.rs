@@ -192,7 +192,7 @@ pub mod neon {
     // it is dimmer than the figures that do (OLED screens): its labels, its
     // notes, the values that stand still, and a full meter.
     pub const HUD_LABEL: Rgb = [150, 138, 175];
-    pub const HUD_NOTE: Rgb = [135, 124, 158];
+    pub const HUD_NOTE: Rgb = [140, 130, 168];
     pub const HUD_STILL: Rgb = [190, 184, 205];
     pub const HUD_STEEL: Rgb = [88, 84, 110];
     pub const HUD_METAL: Rgb = [142, 136, 165];

@@ -458,7 +458,7 @@ function Invoke-SelfTest {
 
         if (-not (Test-Path -LiteralPath $script:ThemeSource -PathType Leaf)) { throw 'theme ini missing' }
         $themeText = [IO.File]::ReadAllText($script:ThemeSource, [Text.Encoding]::UTF8)
-        foreach ($needle in @('name = cyberpunk-rdna2', 'logo_image', 'banner_image', 'background_image', 'selection_image', 'particles = rain', 'animation_fps', 'menu_radius', 'select_style', 'notify_color', 'search_color', 'toggle_on_color', 'slider_fill_left', 'badge_new', 'footer_top', 'desc_color', 'crumb_color', 'title_bar')) {
+        foreach ($needle in @('name = cyberpunk-rdna2', 'logo_image', 'banner_image', 'background_image', 'selection_image', 'particles', 'particle_area', 'particle_count', 'animation_fps', 'menu_radius', 'select_style', 'notify_color', 'search_color', 'toggle_on_color', 'slider_fill_left', 'badge_new', 'footer_top', 'desc_color', 'crumb_color', 'title_bar')) {
             if ($themeText -notmatch [regex]::Escape($needle)) { throw "theme missing: $needle" }
         }
         foreach ($asset in @('logo.png', 'icon.ico', 'banner.jpg', 'background.jpg', 'select.png')) {

@@ -1264,6 +1264,52 @@ function Get-RecoveryBackupInfo([string]$ZipPath) {
     return $null
 }
 
+function Format-BenchResultLabel($Result, [int]$Index) {
+    $date = Format-ShortDate ([string](Get-ObjectProp $Result 'date' ''))
+    $avg = Format-BenchValue (Get-ObjectProp $Result 'avg_fps' 0) 1 '' $true
+    $low = Format-BenchValue (Get-ObjectProp $Result 'low1_fps' 0) 1 '' $true
+    $scene = Get-BenchSceneDisplay (Get-BenchSceneKey $Result)
+    return (Format-Text (T 'bench_result_line_scene') @(($Index + 1), $scene, $date, $avg, $low))
+}
+
+function Get-BenchComparisonText {
+    if ($script:BenchResults.Count -lt 2) { return (T 'bench_compare_same') }
+    if ($script:BenchIndexA -eq $script:BenchIndexB) { return (T 'bench_compare_same') }
+    $a = $script:BenchResults[$script:BenchIndexA]
+    $b = $script:BenchResults[$script:BenchIndexB]
+    $lines = New-Object System.Collections.Generic.List[string]
+    $sceneA = Get-BenchSceneKey $a
+    $sceneB = Get-BenchSceneKey $b
+    if ($sceneA -ne $sceneB) {
+        $lines.Add((Format-Text (T 'bench_compare_scene_mismatch') @((Get-BenchSceneDisplay $sceneA), (Get-BenchSceneDisplay $sceneB))))
+    }
+    $lines.Add((T 'bench_compare_header'))
+    $metrics = @(
+        @{ Key = 'avg_fps'; Label = 'bench_cmp_avg'; Digits = 1; Unit = ''; AllowZero = $true },
+        @{ Key = 'low1_fps'; Label = 'bench_cmp_low1'; Digits = 1; Unit = ''; AllowZero = $true },
+        @{ Key = 'vram_peak_mb'; Label = 'bench_cmp_vram'; Digits = 0; Unit = ' MB'; AllowZero = $false },
+        @{ Key = 'temp_peak_c'; Label = 'bench_cmp_temp'; Digits = 1; Unit = ' C'; AllowZero = $false },
+        @{ Key = 'power_peak_w'; Label = 'bench_cmp_power'; Digits = 1; Unit = ' W'; AllowZero = $false }
+    )
+    foreach ($m in $metrics) {
+        $av = Get-ObjectProp $a ([string]$m.Key) 0
+        $bv = Get-ObjectProp $b ([string]$m.Key) 0
+        $aText = Format-BenchValue $av ([int]$m.Digits) ([string]$m.Unit) ([bool]$m.AllowZero)
+        $bText = Format-BenchValue $bv ([int]$m.Digits) ([string]$m.Unit) ([bool]$m.AllowZero)
+        $deltaText = 'N/A'
+        $ad = Convert-InvDouble $av
+        $bd = Convert-InvDouble $bv
+        $validA = ([bool]$m.AllowZero) -or ($ad -gt 0)
+        $validB = ([bool]$m.AllowZero) -or ($bd -gt 0)
+        if ($validA -and $validB) {
+            $deltaText = Format-Delta ($bd - $ad) ([int]$m.Digits)
+            if ([string]$m.Unit) { $deltaText += [string]$m.Unit }
+        }
+        $lines.Add((Format-Text (T 'bench_compare_line') @((T ([string]$m.Label)), $aText, $bText, $deltaText)))
+    }
+    return ($lines -join "`n")
+}
+
 function Invoke-SelfTest {
     $script:BuildRoot = Resolve-LauncherRoot $Root
     $script:LauncherDir = Join-Path $script:BuildRoot 'launcher'
@@ -2628,52 +2674,6 @@ function Format-PresetLabel([string]$Name) {
 function Set-BenchProgress([string]$Key, [object[]]$Values = @()) {
     $script:BenchProgress = @{ Key = $Key; Args = $Values }
     $script:BenchProgressText.Text = Format-Text (T $Key) $Values
-}
-
-function Format-BenchResultLabel($Result, [int]$Index) {
-    $date = Format-ShortDate ([string](Get-ObjectProp $Result 'date' ''))
-    $avg = Format-BenchValue (Get-ObjectProp $Result 'avg_fps' 0) 1 '' $true
-    $low = Format-BenchValue (Get-ObjectProp $Result 'low1_fps' 0) 1 '' $true
-    $scene = Get-BenchSceneDisplay (Get-BenchSceneKey $Result)
-    return (Format-Text (T 'bench_result_line_scene') @(($Index + 1), $scene, $date, $avg, $low))
-}
-
-function Get-BenchComparisonText {
-    if ($script:BenchResults.Count -lt 2) { return (T 'bench_compare_same') }
-    if ($script:BenchIndexA -eq $script:BenchIndexB) { return (T 'bench_compare_same') }
-    $a = $script:BenchResults[$script:BenchIndexA]
-    $b = $script:BenchResults[$script:BenchIndexB]
-    $lines = New-Object System.Collections.Generic.List[string]
-    $sceneA = Get-BenchSceneKey $a
-    $sceneB = Get-BenchSceneKey $b
-    if ($sceneA -ne $sceneB) {
-        $lines.Add((Format-Text (T 'bench_compare_scene_mismatch') @((Get-BenchSceneDisplay $sceneA), (Get-BenchSceneDisplay $sceneB))))
-    }
-    $lines.Add((T 'bench_compare_header'))
-    $metrics = @(
-        @{ Key = 'avg_fps'; Label = 'bench_cmp_avg'; Digits = 1; Unit = ''; AllowZero = $true },
-        @{ Key = 'low1_fps'; Label = 'bench_cmp_low1'; Digits = 1; Unit = ''; AllowZero = $true },
-        @{ Key = 'vram_peak_mb'; Label = 'bench_cmp_vram'; Digits = 0; Unit = ' MB'; AllowZero = $false },
-        @{ Key = 'temp_peak_c'; Label = 'bench_cmp_temp'; Digits = 1; Unit = ' C'; AllowZero = $false },
-        @{ Key = 'power_peak_w'; Label = 'bench_cmp_power'; Digits = 1; Unit = ' W'; AllowZero = $false }
-    )
-    foreach ($m in $metrics) {
-        $av = Get-ObjectProp $a ([string]$m.Key) 0
-        $bv = Get-ObjectProp $b ([string]$m.Key) 0
-        $aText = Format-BenchValue $av ([int]$m.Digits) ([string]$m.Unit) ([bool]$m.AllowZero)
-        $bText = Format-BenchValue $bv ([int]$m.Digits) ([string]$m.Unit) ([bool]$m.AllowZero)
-        $deltaText = 'N/A'
-        $ad = Convert-InvDouble $av
-        $bd = Convert-InvDouble $bv
-        $validA = ([bool]$m.AllowZero) -or ($ad -gt 0)
-        $validB = ([bool]$m.AllowZero) -or ($bd -gt 0)
-        if ($validA -and $validB) {
-            $deltaText = Format-Delta ($bd - $ad) ([int]$m.Digits)
-            if ([string]$m.Unit) { $deltaText += [string]$m.Unit }
-        }
-        $lines.Add((Format-Text (T 'bench_compare_line') @((T ([string]$m.Label)), $aText, $bText, $deltaText)))
-    }
-    return ($lines -join "`n")
 }
 
 function Update-BenchMetrics($Result) {

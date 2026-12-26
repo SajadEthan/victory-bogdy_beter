@@ -25,7 +25,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
 
@@ -89,8 +89,11 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-gpu --lib branding::
 
-      - name: Build victory-amd.exe (amd profile)
+      - name: Build victory-amd.exe (amd profile, thin LTO for CI)
         shell: pwsh
+        env:
+          CARGO_PROFILE_AMD_LTO: thin
+          CARGO_PROFILE_AMD_CODEGEN_UNITS: '16'
         run: |
           Set-Location upstream
           pwsh -NoProfile -File scripts\BUILD_AMD.ps1

@@ -1,16 +1,23 @@
-# cyberpunk-rdna2 — Core 10: پروفایل کیفیت تصویری RDNA 2 و بازبینی FSR/FG (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
+# cyberpunk-rdna2 — Core 11: لانچر کامل تنظیمات، لانچر مستقل و دانلود فایل‌های انتشار (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
 
-این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، اصلاحات/بهینه‌سازی FSR 4.1.2 و Frame Generation، تم و برند cyberpunk-rdna2، لانچر دسکتاپ ویندوزی با تم کامل و پیش‌فرض منوی F10، مرکز بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای خودکار ۳ بار بنچمارک، نصب خودکار به‌روزرسانی با بازگشت پیش از به‌روزرسانی، بکاپ خودکار زمان‌بندی‌شده با نگهداری ۵ بکاپ آخر و **پروفایل کیفیت تصویری RDNA 2 برای چهره‌ها، آب، سایه‌ها و ساختمان‌ها** را ارائه می‌دهد.
+این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، اصلاحات/بهینه‌سازی FSR 4.1.2 و Frame Generation، تم و برند cyberpunk-rdna2، لانچر دسکتاپ ویندوزی با تم کامل و پیش‌فرض منوی F10، مرکز بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای خودکار ۳ بار بنچمارک، نصب خودکار به‌روزرسانی با بازگشت پیش از به‌روزرسانی، بکاپ خودکار زمان‌بندی‌شده با نگهداری ۵ بکاپ آخر، پروفایل کیفیت تصویری RDNA 2 و در Core 11 پوشش کامل تنظیمات گرافیکی/کیفیت در لانچر، دانلود فایل‌های انتشار از داخل لانچر و لانچر مستقل را ارائه می‌دهد.
 
-## تغییرات این بیلد (Core 10)
+## تغییرات این بیلد (Core 11)
 
-- **پروفایل RDNA 2 Visual Quality (ردیف جدید `rdna2_quality`):** مقدارها `auto` (پیش‌فرض؛ روشن روی RX 6000 با ۱۲ گیگابایت حافظهٔ اختصاصی یا بیشتر، شامل RX 6800 XT 16 GB)، `on` و `off`. فقط فیلدهای `default` را بالا می‌برد، هیچ‌چیز را کم نمی‌کند، ردیف‌های نوشته‌شدهٔ بازیکن و ردیف‌های FPS mode را رها می‌کند و به آپ‌اسکیلر/رزولوشن/فریم‌جنریشن و سایه‌های RT دست نمی‌زند. برای یک اجرا: `set VICTORY_FORCE_RDNA2_QUALITY=off` یا در `settings.ini` مقدار `rdna2_quality = off`.
+- **پوشش کامل تنظیمات در لانچر:** ردیف `rdna2_quality` (`default`/`auto`/`on`/`off`) و همهٔ ردیف‌های پروفایل Core 10 (سایه‌ها شامل کیفیت سایهٔ شفاف/برگی، چهره‌ها و پراکندگی زیرسطحی، آب/SSR/ابعاد بازتاب، فاصلهٔ بافت ساختمان و مدل‌های دوردست، استریم بافت، ایمپوستر/درخت/پارالاکس) به‌همراه `fsr_fg_generated`، `fg_own_multi` و `antilag2` اضافه شدند. تنظیمات ویدیویی/گرافیکی رایج هم در دسترس‌اند: `texture_preset`، `resolution`، `display_mode`، `hdr`، `vsync`، `frame_rate`، `fps_mode`، `exposure`، `vram_target`، `mip_bias`، `mip_bias_static`، `first_person`. ستون‌های آپ‌اسکیل و کیفیت اسکرول‌پذیرند و برچسب/توضیح همهٔ ردیف‌ها فارسی و انگلیسی است.
+- **دانلود فایل‌های انتشار در تب Updates:** پس از **Check GitHub Releases** فهرست فایل‌های انتشار (بستهٔ کامل، آرشیو سورس، لانچر مستقل و `SHA256SUMS.txt`) نمایش داده می‌شود و هر کدام دکمهٔ دانلود جداگانه با بررسی SHA-256 دارد. فایل‌ها در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\updates\` ذخیره می‌شوند و وضعیت نصب بسته از بقیهٔ دانلودها جداست.
+- **نصب روی لانچر خالی (bootstrap):** دکمهٔ **Install update** حالا بستهٔ کامل Core 11 را روی پوشه‌ای که فقط لانچر دارد هم نصب می‌کند؛ اگر فایل نسخه‌ای قبلی نباشد کپی pre-update خالی ساخته می‌شود و نسخهٔ سالم قبلی ثبت نمی‌شود. یعنی می‌توانی فقط لانچر را دانلود کنی و بستهٔ کامل را از داخل خود لانچر بگیری و نصب کنی.
+- **انتشار لانچر مستقل:** فایل `cyberpunk-rdna2-launcher-standalone-core11.zip` فقط شامل `cyberpunk-rdna2-launcher.exe`، `cyberpunk-rdna2-launcher.ps1`، `CYBERPUNK-RDNA2-LAUNCHER.cmd`، پوشه‌های `launcher\lang`، `launcher\assets`، `launcher\theme` و `release-info.json` است. این فایل هم در انتشار اصلی Core 11 و هم در انتشار جداگانهٔ `cyberpunk-rdna2-launcher-standalone` (فقط همین فایل) روی GitHub قرار می‌گیرد.
+- **انتشار کامل:** بستهٔ نصب Core 11 همراه `release-info.json`، آرشیو کامل سورس موتور پچ‌شده (`cyberpunk-rdna2-source-v3.1.1-core11.zip`)، لانچر مستقل (`cyberpunk-rdna2-launcher-standalone-core11.zip`)، `SHA256SUMS.txt` (شامل هر سه ZIP و `victory-amd.exe`) و مستندات کامل در GitHub Releases و مخزن پروژه منتشر می‌شود. پوشش Core 10 در بخش بعدی و راهنمای تب‌ها در [BENCHMARK-RECOVERY-UPDATES.md](BENCHMARK-RECOVERY-UPDATES.md) و [LAUNCHER.md](LAUNCHER.md) است.
+
+## تغییرات Core 10 (پروفایل کیفیت RDNA 2 و بازبینی FSR/FG — حفظ‌شده)
+
+- **پروفایل RDNA 2 Visual Quality (ردیف `rdna2_quality`):** مقدارها `auto` (پیش‌فرض؛ روشن روی RX 6000 با ۱۲ گیگابایت حافظهٔ اختصاصی یا بیشتر، شامل RX 6800 XT 16 GB)، `on` و `off`. فقط فیلدهای `default` را بالا می‌برد، هیچ‌چیز را کم نمی‌کند، ردیف‌های نوشته‌شدهٔ بازیکن و ردیف‌های FPS mode را رها می‌کند و به آپ‌اسکیلر/رزولوشن/فریم‌جنریشن و سایه‌های RT دست نمی‌زند. برای یک اجرا: `set VICTORY_FORCE_RDNA2_QUALITY=off` یا در `settings.ini` مقدار `rdna2_quality = off`.
 - **سایه‌ها (شامل سیلوئت برگ درخت):** `shadow_alpha_shadow_quality = ultra`، `directional_shadow_quality = high`، `local_shadow_quality = high`، `shadow_soft_shadows / shadow_grass_shadows / directional_screen_space_shadow_quality / world_height_shadow_quality = high`، `shadow_long_shadows / shadow_particle_shadows / shadow_alpha_tinted_shadows = on`، `alpha_transmission = high`. سایه‌های RT بالای `low` و سایهٔ خورشیدی `ultra` (تا ۲۵۶ مگابایت اضافه و تست‌نشده) عمداً کنار گذاشته شدند.
 - **چهره‌ها و کاراکترها:** `ped_max_texture_quality = ultra`، `ped_prop_max_texture_quality = high`، `subsurface_scatter_quality = high`، `decal_quality = high`.
 - **آب:** `water_quality / water_lighting_quality / water_simulation_quality / water_surface_wave_sim_quality / water_tessellation_quality = high`، `water_reflection_ssr = on`، `water_reflection_res_x = 1024`، `water_reflection_res_y = 512`.
 - **ساختمان‌ها و استریم بافت:** `tex_lod_scale_buildings = 1.5`، `tex_lod_scale_lod = 1.5`، `texture_streaming_quality = high`، `max_tex_upgrades_per_frame = 10`، `imposter_quality = ultra`، `tree_quality = high`، `pom_quality = high`؛ ردیف‌های پرهزینهٔ CPU مثل `lod_scale`، `grass_lod`، `small_cull_threshold`، جمعیت و ترافیک دست‌نخورده‌اند.
 - **بازبینی دوبارهٔ FSR/FG:** همهٔ اصلاحات Core 2/4 (fit ورودی FSR 4، ماسک‌های FSR 4، HUDless پیش‌فرض، reset تاریخچه پس از توقف، reset context تازهٔ FG، کپی‌های MV به اندازهٔ ناحیهٔ مصرفی، descriptionهای fit شده، اعتبارسنجی `unfit_vectors`، trim استخر/رینگ و لاگ مسیر FSR 3.1) در سورس بررسی شدند؛ باگ قطعی جدیدی که تغییر پرریسک لازم داشته باشد پیدا نشد و پروفایل جدید ردیف‌های FSR/FG را تغییر نمی‌دهد. جزئیات کامل، جدول نگاشت ایده‌ها از Cyberpunk 2077 و Modern Warfare و محدودیت‌های اندازه‌گیری در [QUALITY-RDNA2.md](QUALITY-RDNA2.md) است.
-- **انتشار کامل:** بستهٔ نصب Core 10 همراه `release-info.json`، آرشیو کامل سورس موتور پچ‌شده (`cyberpunk-rdna2-source-v3.1.1-core10.zip`)، `SHA256SUMS.txt` و مستندات کامل در GitHub Releases و مخزن پروژه منتشر می‌شود. راهنمای Core 9 در [BENCHMARK-RECOVERY-UPDATES.md](BENCHMARK-RECOVERY-UPDATES.md) است.
 
 ## تغییرات Core 9 (بکاپ خودکار زمان‌بندی‌شده با نگهداری محدود — حفظ‌شده)
 
@@ -70,23 +77,28 @@
 
 ### روش ۱: نصب در پوشهٔ جدید (پیشنهادی)
 
-1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core10.zip` را در یک پوشهٔ جدید استخراج کن.
-2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ از داخل لانچر می‌توانی پوشهٔ بازی را تشخیص بدهی، پریست/تنظیمات را ذخیره کنی، کش شیدر را آماده کنی، بازی را اجرا کنی، در تب **Benchmark** با برچسب صحنه و حالت یک یا ۳ اجرای خودکار بنچمارک بگیری و پریست پیشنهادی را اعمال کنی، در تب **Recovery** بکاپ کامل/نسخهٔ سالم بگیر یا کرش را بررسی کنی و در تب **Updates** به‌روزرسانی را از GitHub Releases بررسی/دانلود و با **Install update** نصب کنی. اجرای مستقیم با `RUN-CYBERPUNK-RDNA2.cmd`، `PLAY.cmd` یا `PLAY-RT-*.cmd` هم مثل قبل کار می‌کند.
+1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip` را در یک پوشهٔ جدید استخراج کن.
+2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ از داخل لانچر می‌توانی پوشهٔ بازی را تشخیص بدهی، پریست/تنظیمات را ذخیره کنی، کش شیدر را آماده کنی، بازی را اجرا کنی، در تب **Benchmark** با برچسب صحنه و حالت یک یا ۳ اجرای خودکار بنچمارک بگیری و پریست پیشنهادی را اعمال کنی، در تب **Recovery** بکاپ کامل/نسخهٔ سالم بگیر یا کرش را بررسی کنی و در تب **Updates** به‌روزرسانی را از GitHub Releases بررسی/دانلود (بسته، سورس، لانچر مستقل و SHA256SUMS) و با **Install update** نصب کنی. اجرای مستقیم با `RUN-CYBERPUNK-RDNA2.cmd`، `PLAY.cmd` یا `PLAY-RT-*.cmd` هم مثل قبل کار می‌کند.
 3. بازی و سیوها از مسیرهای قبلی `%LOCALAPPDATA%\VIctoryBogdy\data\7952987A\` خوانده می‌شوند و کش قبلی دست‌نخورده می‌ماند. اگر مسیر بازی را قبلاً در launcher ثبت کرده‌ای، همان استفاده می‌شود.
 
 ### روش ۲: به‌روزرسانی در همان پوشهٔ نصب
 
-برای به‌روزرسانی Core 9 به Core 10، بستهٔ جدید را در همان پوشه استخراج کن (یا فایل‌های زیر را جایگزین کن):
+برای به‌روزرسانی Core 10 به Core 11، بستهٔ جدید را در همان پوشه استخراج کن (یا فایل‌های زیر را جایگزین کن):
 
 - `victory-amd.exe`
 - `build-info.json`
-- `release-info.json` (جدید؛ برای تشخیص نسخه در مرکز به‌روزرسانی)
+- `release-info.json` (برای تشخیص نسخه در مرکز به‌روزرسانی)
 - پوشه‌های `shader-replace` و `shader-replace-amd`
 - `cyberpunk-rdna2-launcher.exe`، `cyberpunk-rdna2-launcher.ps1`، `CYBERPUNK-RDNA2-LAUNCHER.cmd` و پوشهٔ `launcher\`
 - `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` و پوشهٔ `mods\BogdyMenu\themes\cyberpunk-rdna2\`
 - مستندات جدید از جمله `QUALITY-RDNA2.md` و `BENCHMARK-RECOVERY-UPDATES.md`
 
-قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار (یا از دکمهٔ **Save healthy snapshot** در تب Recovery لانچر Core 10 استفاده کن). پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند. نتیجه‌های بنچمارک و خلاصه‌های چند اجرا در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` دست‌نخورده می‌مانند.
+قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار (یا از دکمهٔ **Save healthy snapshot** در تب Recovery لانچر Core 11 استفاده کن). پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند. نتیجه‌های بنچمارک و خلاصه‌های چند اجرا در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` دست‌نخورده می‌مانند.
+
+### روش ۳: لانچر مستقل (Core 11 — فقط لانچر، بقیه از داخل لانچر)
+
+1. از صفحهٔ انتشارهای GitHub فایل `cyberpunk-rdna2-launcher-standalone-core11.zip` را از انتشار `cyberpunk-rdna2-launcher-standalone` (یا از دارایی‌های انتشار Core 11) دانلود و در هر پوشه‌ای استخراج کن.
+2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ در تب **Updates** دکمهٔ **Check GitHub Releases** را بزن، بستهٔ کامل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip` (و در صورت نیاز سورس/لانچر/`SHA256SUMS.txt`) را دانلود کن و پس از تأیید SHA-256 دکمهٔ **Install update** را بزن تا فایل‌های نسخه کنار لانچر نصب شوند. برای بازی به فایل‌های کامل بسته (از جمله `scripts`، `mods`، `victory-amd.exe` و DLLها) نیاز است؛ لانچر مستقل فقط برای شروع، تنظیم `settings.ini`، بررسی/دانلود فایل‌ها و نصب بسته روی همان پوشه است.
 
 > اولین اجرا ممکن است چند شیدر را دوباره آماده کند؛ این کار کش قبلی را پاک نمی‌کند و فقط ورودی‌های جدید را کنار آن می‌سازد. برای برگشت به فایل `ROLLBACK.md` داخل بسته مراجعه کن.
 

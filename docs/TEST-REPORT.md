@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 10 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 11 (3.1.1)
 
 ## Scope
 
@@ -17,7 +17,36 @@ This cumulative build covers:
 - Core 8: Updates tab **Install update** button after download and SHA-256 verification; re-verifies the downloaded ZIP SHA-256, extracts into a unique secure staging folder (rejects `..`/absolute/empty entries, handles single top-level folder), validates required version files and release tag; saves pre-update copy under `recovery\pre-update-*`, refreshes current healthy snapshot before replacing; replaces only version items (engine, build/release info, shader sets, scripts, launcher files/folder, F10 theme) and verifies each by SHA-256 against the staging package; automatically restores pre-update files/removes new items on copy/verification failure; reloads the launcher by starting the updated instance and closing the old window; leaves saves, settings.ini, shader cache and unrelated mods untouched;
 - Core 9: Recovery tab **Automatic backup** interval selector (1/3/7 days, default 3) persisted as `autoBackupDays` in the launcher `config.json`; on launcher start and game exit Run game creates a full backup ZIP (`recovery-auto-<timestamp>.zip` with `"auto": true` manifest flag) when no automatic backup exists or more than the selected interval passed; keeps only the newest 5 automatic backups (`recovery-auto-*.zip`) and never deletes or counts manual backups (`recovery-*.zip`); displays selected interval, last automatic backup time and kept automatic count / 5 in the Recovery tab;
 - Core 10: RDNA 2 visual quality profile row `rdna2_quality` (`auto`/`on`/`off`; default `auto`, on for AMD RX 6000 with 12 GiB+ dedicated memory) applied raise-only at the title's first settings apply after the existing presets, targeting leaf-capable shadows (alpha see-through shadow quality ultra, high directional/local/soft/grass/screen-space/height-map shadows), face textures (ped texture ultra, subsurface scattering high), water (surface/lighting/simulation/wave/tessellation high, SSR on, 1024x512 reflection buffer), buildings/streaming (building and distant texture distance 1.5x, texture streaming high, 10 upgrades per frame, imposter ultra, tree/POM high), leaving written rows, FPS mode rows, upscaler/resolution/frame-generation rows, RT shadow rows and known-trouble/heavy CPU rows untouched; source-level review of FSR/Frame Generation Core 2/4 fixes with no new risky change;
+- Core 11: launcher setting coverage of `rdna2_quality`, every Core 10 RDNA 2 profile field and major graphics/video rows (`fsr_fg_generated`, `fg_own_multi`, `antilag2`, `texture_preset`, `resolution`, `display_mode`, `hdr`, `vsync`, `frame_rate`, `fps_mode`, `exposure`, `vram_target`, `mip_bias`, `mip_bias_static`, `first_person`) with scrollable Upscale/Quality columns and full EN/FA labels; Updates tab release-file list and separate SHA-256-verified downloads for package ZIP, source ZIP, standalone launcher ZIP and `SHA256SUMS.txt` (package/install state kept separate); bootstrap `Install-UpdateFromZip` over an empty launcher root; standalone launcher-only ZIP packaged and published under its own `cyberpunk-rdna2-launcher-standalone` release tag as well as the main Core 11 release;
 - packaging an installable Windows x64 (x86-64-v3) build with install/rollback guides and test report.
+
+## Core 11: launcher settings coverage, standalone launcher and release file downloads
+
+### What was added
+
+- `launcher/cyberpunk-rdna2-launcher.ps1`:
+  - `ChoiceQuality`/`ChoiceSwitch`/`ChoiceSize`/`ChoiceExposure` choice arrays; `SettingDefs` expanded with `fsr_fg_generated`, `fg_own_multi`, `antilag2`, `rdna2_quality`, `texture_preset`, `resolution`, `display_mode`, `hdr`, `vsync`, `frame_rate`, `fps_mode`, `exposure`, `vram_target`, `mip_bias`, `mip_bias_static`, `first_person` and every RDNA 2 quality profile field (shadows, faces, water, buildings/streaming), with matching label/description keys in `launcher/lang/en.json` and `fa.json` and localized `value_*` choice labels for `auto/low/medium/high/ultra/windowed/borderless/unlimited/max`.
+  - Upscale and Quality panels wrapped in scrollable viewers; Quality column keeps the log fixed at the bottom.
+  - Version/fallback release label Core 11; `launcher/cyberpunk-rdna2-launcher.cs` assembly/file version 11.0.0.0; brand hint CORE 11.
+  - `Get-ReleaseFileEntry` / `Get-ReleaseFiles`: collects release assets (package ZIP preferring the tag matching the best Core release, fallback largest non-source/non-launcher ZIP; source ZIP; launcher ZIP; `SHA256SUMS.txt`), parses optional `sha256:` asset digest, searches all returned releases (including the standalone launcher release) with the best release first.
+  - `Check-Updates` / `Refresh-UpdateUi`: shows the available files with sizes and enables per-file download buttons; package state (`UpdDest`, `UpdDownloadedVerified`, `UpdDownloadExpectedSha`) is tracked separately from other downloads.
+  - `Start-ReleaseFileDownload($Kind)` generalizes the background download job (package/source/launcher/sums) with destination `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\updates\`, SHA-256 verification against asset digest or `SHA256SUMS.txt`, and logs; `Start-UpdateDownload` is a wrapper for `package`.
+  - Updates XAML: `UpdFilesTitle`, `UpdFilesText`, `UpdDownloadSourceBtn`, `UpdDownloadLauncherBtn`, `UpdDownloadSumsBtn`.
+  - `Install-UpdateFromZip`: when no previous version files exist (bare standalone launcher folder), creates an empty `recovery\pre-update-*` copy and skips `Save-HealthySnapshot` instead of failing, while still installing, verifying per file and rolling back on failure.
+  - `Get-CurrentSettingsSummary` includes `rdna2_quality`.
+  - SelfTest: settings update/restore with `rdna2_quality = auto`, `shadow_alpha_shadow_quality = ultra`, `water_reflection_ssr = on`; every `SettingDefs` label/desc exists in `en.json`, required setting rows exist, no duplicate rows, new UI keys exist and EN/FA key parity holds; `Get-ReleaseFiles` fake-release checks for package/source/launcher/sums, digest parsing and fallback package/launcher; bootstrap `Install-UpdateFromZip` over an empty root; Core 11 release-tag/fallback checks.
+- `tools/package-core.ps1`: Core 11 tag/zip/source names; builds `cyberpunk-rdna2-launcher-standalone-core11.zip` containing only the launcher exe/ps1/cmd, `launcher\lang`, `launcher\assets`, `launcher\theme` and its own `release-info.json`; `SHA256SUMS.txt` covers package, source, standalone launcher and `victory-amd.exe`; `release-meta.json` adds `launcher_zip` / `launcher_zip_sha256`.
+- `.github/workflows/build-core.yml`: Core 11 release title `cyberpunk-rdna2 Core 11 - Launcher Settings, Standalone Launcher and File Downloads (3.1.1)`; uploads the standalone launcher ZIP to the Core 11 release and creates/updates the separate prerelease tag `cyberpunk-rdna2-launcher-standalone` with only the bare launcher ZIP.
+- `docs/RELEASE-NOTES.md`, `CYBERPUNK-RDNA2-README.md`, `ROLLBACK.md`, `LAUNCHER.md`, `BENCHMARK-RECOVERY-UPDATES.md`, `TEST-REPORT.md` updated for Core 11.
+
+### Validation
+
+- Windows CI runs the same `cargo test` suites as Core 10 (`bogdy-gpu`, `bogdy-game`, `bogdy-hle` including `settings::rdna2_quality_tests`), builds `victory-amd.exe` and packages Core 11 with `release-info.json`, the Core 11 source archive, the standalone launcher ZIP and `SHA256SUMS.txt`.
+- Launcher SelfTest on Windows PowerShell 5.1 validates all previous checks plus the new setting rows and EN/FA labels, the Core 11 version/fallback labels, the release-file helper and bootstrap install; `csc.exe` compiles the launcher stub (version 11.0.0.0).
+
+### Limit
+
+No physical RX 6800 XT/Windows desktop was available in the build environment, so the new scrollable launcher layout, real downloads from GitHub Releases (digest or `SHA256SUMS.txt`), installing the full package from a standalone launcher folder, and the published GitHub releases were not observed on a real desktop. The logic is covered by the Windows PowerShell 5.1 SelfTest and the Windows CI packaging/publish steps.
 
 ## Core 10: RDNA 2 visual quality profile and FSR/FG review
 

@@ -7,10 +7,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-10'
-$coreLabel = 'Core 10'
-$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core10.zip'
-$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core10.zip'
+$tag = 'cyberpunk-rdna2-core-11'
+$coreLabel = 'Core 11'
+$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip'
+$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core11.zip'
+$launcherZipName = 'cyberpunk-rdna2-launcher-standalone-core11.zip'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -191,6 +192,30 @@ $releaseInfo = [ordered]@{
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 
+# Standalone launcher-only ZIP: the bare launcher and its UI resources, with no
+# engine, game files or scripts. Its Updates tab downloads the full package,
+# source archive, standalone launcher and checksums from GitHub Releases.
+$launcherStage = Join-Path $work 'launcher-standalone'
+if (Test-Path -LiteralPath $launcherStage) { Remove-Item -LiteralPath $launcherStage -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $launcherStage | Out-Null
+foreach ($item in 'cyberpunk-rdna2-launcher.exe', 'cyberpunk-rdna2-launcher.ps1', 'CYBERPUNK-RDNA2-LAUNCHER.cmd') {
+    Copy-Item -LiteralPath (Join-Path $package $item) -Destination (Join-Path $launcherStage $item) -Force
+}
+foreach ($sub in 'assets', 'lang', 'theme') {
+    $destSub = Join-Path $launcherStage ('launcher\' + $sub)
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destSub) | Out-Null
+    Copy-Item -LiteralPath (Join-Path $launcherDst $sub) -Destination $destSub -Recurse -Force
+}
+$launcherInfo = [ordered]@{
+    tag = $tag; version = $coreLabel; brand = 'cyberpunk-rdna2'; engine = '3.1.1';
+    launcher_archive = $launcherZipName; package = $zipName; commit = $buildCommit;
+    built = $releaseInfo['built']
+}
+[IO.File]::WriteAllText((Join-Path $launcherStage 'release-info.json'), ($launcherInfo | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+$launcherZip = Join-Path $Dist $launcherZipName
+if (Test-Path -LiteralPath $launcherZip) { Remove-Item -LiteralPath $launcherZip -Force }
+[IO.Compression.ZipFile]::CreateFromDirectory($launcherStage, $launcherZip, [IO.Compression.CompressionLevel]::Optimal, $false)
+
 $sourceZip = Join-Path $Dist $sourceZipName
 if (Test-Path -LiteralPath $sourceZip) { Remove-Item -LiteralPath $sourceZip -Force }
 $sourceZipGit = $sourceZip -replace '\\', '/'
@@ -200,11 +225,13 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sourceZip -PathType Le
 function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 $zipSha = Get-Sha256 $zip
 $sourceSha = Get-Sha256 $sourceZip
+$launcherSha = Get-Sha256 $launcherZip
 $exeSha = Get-Sha256 (Join-Path $package 'victory-amd.exe')
-"$zipSha  $zipName`n$sourceSha  $sourceZipName`n$exeSha  victory-amd.exe" | Set-Content -LiteralPath (Join-Path $Dist 'SHA256SUMS.txt') -Encoding ascii
+"$zipSha  $zipName`n$sourceSha  $sourceZipName`n$launcherSha  $launcherZipName`n$exeSha  victory-amd.exe" | Set-Content -LiteralPath (Join-Path $Dist 'SHA256SUMS.txt') -Encoding ascii
 $meta = [ordered]@{
     tag = $tag; version = $coreLabel; zip = $zipName; zip_sha256 = $zipSha;
     source_zip = $sourceZipName; source_zip_sha256 = $sourceSha;
+    launcher_zip = $launcherZipName; launcher_zip_sha256 = $launcherSha;
     exe_sha256 = $exeSha; commit = $buildCommit
 }
 [IO.File]::WriteAllText((Join-Path $Dist 'release-meta.json'), ($meta | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
@@ -212,4 +239,6 @@ Write-Output "ZIP=$zip"
 Write-Output "SHA256=$zipSha"
 Write-Output "SOURCE_ZIP=$sourceZip"
 Write-Output "SOURCE_SHA256=$sourceSha"
+Write-Output "LAUNCHER_ZIP=$launcherZip"
+Write-Output "LAUNCHER_SHA256=$launcherSha"
 Write-Output "EXE_SHA256=$exeSha"

@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 10'
+$script:VersionLabel = 'Core 11'
 $script:BenchScenes = @('city', 'driving', 'interior')
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
@@ -389,6 +389,10 @@ function Ensure-PwshPath([string]$LauncherRoot) {
     return $null
 }
 
+$script:ChoiceQuality = @('default', 'low', 'medium', 'high', 'ultra')
+$script:ChoiceSwitch = @('default', 'off', 'on')
+$script:ChoiceSize = @('default', '5120x1440', '3840x2400', '3840x2160', '3840x1600', '3440x1440', '2560x1600', '2560x1440', '2560x1080', '1920x1200', '1920x1080', '1680x1050', '1664x936', '1280x800', '1280x720')
+$script:ChoiceExposure = @('default', '-2.0', '-1.5', '-1.0', '-0.75', '-0.5', '-0.25', '0.0', '+0.25', '+0.5', '+0.75', '+1.0', '+1.5', '+2.0')
 $script:SettingDefs = @(
     @{ Key = 'upscaler'; Section = 'upscale'; Label = 'upscaler'; Desc = 'desc_upscaler'; Choices = @('default', 'fsr', 'xess') },
     @{ Key = 'fsr_version'; Section = 'upscale'; Label = 'fsr_version'; Desc = 'desc_fsr_version'; Choices = @('default', '4', '3.1') },
@@ -397,11 +401,57 @@ $script:SettingDefs = @(
     @{ Key = 'frame_generation'; Section = 'upscale'; Label = 'frame_generation'; Desc = 'desc_frame_generation'; Choices = @('default', 'off', '2x', '3x', '4x', '6x') },
     @{ Key = 'frame_generator'; Section = 'upscale'; Label = 'frame_generator'; Desc = 'desc_frame_generator'; Choices = @('default', 'fsr', 'xess', 'bogdy', 'dlss') },
     @{ Key = 'fsr_hudless'; Section = 'upscale'; Label = 'fsr_hudless'; Desc = 'desc_fsr_hudless'; Choices = @('default', 'on', 'off') },
+    @{ Key = 'fsr_fg_generated'; Section = 'upscale'; Label = 'fsr_fg_generated'; Desc = 'desc_fsr_fg_generated'; Choices = @('default', '1', '2', '3') },
+    @{ Key = 'fg_own_multi'; Section = 'upscale'; Label = 'fg_own_multi'; Desc = 'desc_fg_own_multi'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'antilag2'; Section = 'upscale'; Label = 'antilag2'; Desc = 'desc_antilag2'; Choices = @('default', 'off', 'on') },
     @{ Key = 'ray_tracing'; Section = 'quality'; Label = 'ray_tracing'; Desc = 'desc_ray_tracing'; Choices = @('default', 'off', 'lite', 'full', 'series-s', 'ps5', 'ps5-pro') },
+    @{ Key = 'rdna2_quality'; Section = 'quality'; Label = 'rdna2_quality'; Desc = 'desc_rdna2_quality'; Choices = @('default', 'auto', 'on', 'off') },
     @{ Key = 'image_preset'; Section = 'quality'; Label = 'image_preset'; Desc = 'desc_image_preset'; Choices = @('default', 'off', 'clarity', 'clarity-trees', 'highest') },
     @{ Key = 'texture_detail'; Section = 'quality'; Label = 'texture_detail'; Desc = 'desc_texture_detail'; Choices = @('default', 'full', '1 level down', '2 levels down') },
+    @{ Key = 'texture_preset'; Section = 'quality'; Label = 'texture_preset'; Desc = 'desc_texture_preset'; Choices = @('default', 'max', 'balanced', '8gb') },
     @{ Key = 'motion_blur'; Section = 'quality'; Label = 'motion_blur'; Desc = 'desc_motion_blur'; Choices = @('default', 'off', 'on') },
-    @{ Key = 'anisotropy'; Section = 'quality'; Label = 'anisotropy'; Desc = 'desc_anisotropy'; Choices = @('default', '2x', '4x', '8x', '16x') }
+    @{ Key = 'anisotropy'; Section = 'quality'; Label = 'anisotropy'; Desc = 'desc_anisotropy'; Choices = @('default', '2x', '4x', '8x', '16x') },
+    @{ Key = 'resolution'; Section = 'quality'; Label = 'resolution'; Desc = 'desc_resolution'; Choices = $script:ChoiceSize },
+    @{ Key = 'display_mode'; Section = 'quality'; Label = 'display_mode'; Desc = 'desc_display_mode'; Choices = @('default', 'borderless', 'windowed') },
+    @{ Key = 'hdr'; Section = 'quality'; Label = 'hdr'; Desc = 'desc_hdr'; Choices = @('default', 'auto', 'off', 'on') },
+    @{ Key = 'vsync'; Section = 'quality'; Label = 'vsync'; Desc = 'desc_vsync'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'frame_rate'; Section = 'quality'; Label = 'frame_rate'; Desc = 'desc_frame_rate'; Choices = @('default', '20', '30', '40', '60', '120', 'unlimited') },
+    @{ Key = 'fps_mode'; Section = 'quality'; Label = 'fps_mode'; Desc = 'desc_fps_mode'; Choices = @('default', 'off', 'on', 'max') },
+    @{ Key = 'exposure'; Section = 'quality'; Label = 'exposure'; Desc = 'desc_exposure'; Choices = $script:ChoiceExposure },
+    @{ Key = 'vram_target'; Section = 'quality'; Label = 'vram_target'; Desc = 'desc_vram_target'; Choices = @('default', '60%', '70%', '75%', '80%', '85%', '88%', '90%', '95%') },
+    @{ Key = 'mip_bias'; Section = 'quality'; Label = 'mip_bias'; Desc = 'desc_mip_bias'; Choices = @('default', 'off', 'auto-soft', 'auto') },
+    @{ Key = 'mip_bias_static'; Section = 'quality'; Label = 'mip_bias_static'; Desc = 'desc_mip_bias_static'; Choices = @('default', 'off', '-0.25', '-0.5', '-0.75', '-1') },
+    @{ Key = 'first_person'; Section = 'quality'; Label = 'first_person'; Desc = 'desc_first_person'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'directional_shadow_quality'; Section = 'quality'; Label = 'directional_shadow_quality'; Desc = 'desc_directional_shadow_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'local_shadow_quality'; Section = 'quality'; Label = 'local_shadow_quality'; Desc = 'desc_local_shadow_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'shadow_soft_shadows'; Section = 'quality'; Label = 'shadow_soft_shadows'; Desc = 'desc_shadow_soft_shadows'; Choices = $script:ChoiceQuality },
+    @{ Key = 'shadow_alpha_shadow_quality'; Section = 'quality'; Label = 'shadow_alpha_shadow_quality'; Desc = 'desc_shadow_alpha_shadow_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'shadow_grass_shadows'; Section = 'quality'; Label = 'shadow_grass_shadows'; Desc = 'desc_shadow_grass_shadows'; Choices = $script:ChoiceQuality },
+    @{ Key = 'shadow_alpha_tinted_shadows'; Section = 'quality'; Label = 'shadow_alpha_tinted_shadows'; Desc = 'desc_shadow_alpha_tinted_shadows'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'shadow_long_shadows'; Section = 'quality'; Label = 'shadow_long_shadows'; Desc = 'desc_shadow_long_shadows'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'shadow_particle_shadows'; Section = 'quality'; Label = 'shadow_particle_shadows'; Desc = 'desc_shadow_particle_shadows'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'directional_screen_space_shadow_quality'; Section = 'quality'; Label = 'directional_screen_space_shadow_quality'; Desc = 'desc_directional_screen_space_shadow_quality'; Choices = @('default', '0', '1', '2', '3') },
+    @{ Key = 'world_height_shadow_quality'; Section = 'quality'; Label = 'world_height_shadow_quality'; Desc = 'desc_world_height_shadow_quality'; Choices = @('default', '0', '1', '2', '3') },
+    @{ Key = 'alpha_transmission'; Section = 'quality'; Label = 'alpha_transmission'; Desc = 'desc_alpha_transmission'; Choices = $script:ChoiceQuality },
+    @{ Key = 'ped_max_texture_quality'; Section = 'quality'; Label = 'ped_max_texture_quality'; Desc = 'desc_ped_max_texture_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'ped_prop_max_texture_quality'; Section = 'quality'; Label = 'ped_prop_max_texture_quality'; Desc = 'desc_ped_prop_max_texture_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'subsurface_scatter_quality'; Section = 'quality'; Label = 'subsurface_scatter_quality'; Desc = 'desc_subsurface_scatter_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'decal_quality'; Section = 'quality'; Label = 'decal_quality'; Desc = 'desc_decal_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'water_quality'; Section = 'quality'; Label = 'water_quality'; Desc = 'desc_water_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'water_lighting_quality'; Section = 'quality'; Label = 'water_lighting_quality'; Desc = 'desc_water_lighting_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'water_simulation_quality'; Section = 'quality'; Label = 'water_simulation_quality'; Desc = 'desc_water_simulation_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'water_surface_wave_sim_quality'; Section = 'quality'; Label = 'water_surface_wave_sim_quality'; Desc = 'desc_water_surface_wave_sim_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'water_tessellation_quality'; Section = 'quality'; Label = 'water_tessellation_quality'; Desc = 'desc_water_tessellation_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'water_reflection_ssr'; Section = 'quality'; Label = 'water_reflection_ssr'; Desc = 'desc_water_reflection_ssr'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'water_reflection_res_x'; Section = 'quality'; Label = 'water_reflection_res_x'; Desc = 'desc_water_reflection_res_x'; Choices = @('default', '256', '512', '1024', '2048') },
+    @{ Key = 'water_reflection_res_y'; Section = 'quality'; Label = 'water_reflection_res_y'; Desc = 'desc_water_reflection_res_y'; Choices = @('default', '128', '256', '512', '1024') },
+    @{ Key = 'tex_lod_scale_buildings'; Section = 'quality'; Label = 'tex_lod_scale_buildings'; Desc = 'desc_tex_lod_scale_buildings'; Choices = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2', '4') },
+    @{ Key = 'tex_lod_scale_lod'; Section = 'quality'; Label = 'tex_lod_scale_lod'; Desc = 'desc_tex_lod_scale_lod'; Choices = @('default', '0.5', '1', '1.5', '2', '3', '4', '8') },
+    @{ Key = 'texture_streaming_quality'; Section = 'quality'; Label = 'texture_streaming_quality'; Desc = 'desc_texture_streaming_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'max_tex_upgrades_per_frame'; Section = 'quality'; Label = 'max_tex_upgrades_per_frame'; Desc = 'desc_max_tex_upgrades_per_frame'; Choices = @('default', '1', '2', '5', '10', '20', '40') },
+    @{ Key = 'imposter_quality'; Section = 'quality'; Label = 'imposter_quality'; Desc = 'desc_imposter_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'tree_quality'; Section = 'quality'; Label = 'tree_quality'; Desc = 'desc_tree_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'pom_quality'; Section = 'quality'; Label = 'pom_quality'; Desc = 'desc_pom_quality'; Choices = $script:ChoiceQuality }
 )
 
 $script:Presets = [ordered]@{
@@ -436,6 +486,15 @@ function Get-ChoiceLabelKey([string]$Value) {
         'default' { return 'value_default' }
         'off' { return 'value_off' }
         'on' { return 'value_on' }
+        'auto' { return 'value_auto' }
+        'low' { return 'value_low' }
+        'medium' { return 'value_medium' }
+        'high' { return 'value_high' }
+        'ultra' { return 'value_ultra' }
+        'windowed' { return 'value_windowed' }
+        'borderless' { return 'value_borderless' }
+        'unlimited' { return 'value_unlimited' }
+        'max' { return 'value_max' }
         'full' { return 'value_full' }
         'lite' { return 'value_lite' }
         'clarity' { return 'value_clarity' }
@@ -1248,10 +1307,14 @@ function Install-UpdateFromZip([string]$ZipPath, [string]$LauncherRoot, [string]
         }
         $preDir = Join-Path $StateDir ('recovery\pre-update-' + $stamp)
         $preCount = Copy-VersionFiles $LauncherRoot $preDir -IncludeLegacy
-        if ($preCount -le 0) { throw 'No current version files found for the pre-update backup.' }
         $healthyVersion = $CurrentVersion
         if ([string]::IsNullOrWhiteSpace($healthyVersion)) { $healthyVersion = $script:VersionLabel }
-        $null = Save-HealthySnapshot $LauncherRoot $StateDir $healthyVersion
+        if ($preCount -gt 0) {
+            $null = Save-HealthySnapshot $LauncherRoot $StateDir $healthyVersion
+        } else {
+            # Standalone launcher folder: there are no older version files to snapshot yet.
+            New-Item -ItemType Directory -Force -Path $preDir | Out-Null
+        }
         $touched = New-Object System.Collections.Generic.List[string]
         $hasMenu = Test-Path -LiteralPath (Join-Path $sourceRoot 'mods\BogdyMenu')
         try {
@@ -1306,8 +1369,8 @@ function Get-CurrentReleaseInfo([string]$LauncherRoot) {
             try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
         }
     }
-    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-10' }
-    if (-not $info.Version) { $info.Version = 'Core 10' }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-11' }
+    if (-not $info.Version) { $info.Version = 'Core 11' }
     return $info
 }
 
@@ -1330,9 +1393,67 @@ function Get-FileSha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
+function Get-ReleaseFileEntry($Asset) {
+    if ($null -eq $Asset) { return $null }
+    $name = [string](Get-ObjectProp $Asset 'name' '')
+    $url = [string](Get-ObjectProp $Asset 'browser_download_url' '')
+    if ([string]::IsNullOrWhiteSpace($name) -or [string]::IsNullOrWhiteSpace($url)) { return $null }
+    $sha = ''
+    $digest = [string](Get-ObjectProp $Asset 'digest' '')
+    if ($digest) { $sha = ($digest -replace '^sha256:', '').ToLowerInvariant() }
+    return @{ Name = $name; Url = $url; Size = [int64](Get-ObjectProp $Asset 'size' 0); Sha256 = $sha }
+}
+
+function Get-ReleaseFiles($Releases, $Best, [int]$BestNum) {
+    $packages = New-Object System.Collections.Generic.List[object]
+    $sources = New-Object System.Collections.Generic.List[object]
+    $launchers = New-Object System.Collections.Generic.List[object]
+    $sums = New-Object System.Collections.Generic.List[object]
+    $ordered = New-Object System.Collections.Generic.List[object]
+    $bestTag = ''
+    if ($null -ne $Best) {
+        $bestTag = [string](Get-ObjectProp $Best 'tag_name' '')
+        $ordered.Add($Best)
+    }
+    foreach ($rel in @($Releases)) {
+        if ($null -eq $rel) { continue }
+        if ([bool](Get-ObjectProp $rel 'draft' $false)) { continue }
+        if ($bestTag -and [string](Get-ObjectProp $rel 'tag_name' '') -eq $bestTag) { continue }
+        $ordered.Add($rel)
+    }
+    foreach ($rel in $ordered) {
+        foreach ($asset in @(Get-ObjectProp $rel 'assets' @())) {
+            $name = [string](Get-ObjectProp $asset 'name' '')
+            if (-not $name) { continue }
+            $entry = Get-ReleaseFileEntry $asset
+            if ($null -eq $entry) { continue }
+            if ($name -eq 'SHA256SUMS.txt') { $sums.Add($entry); continue }
+            if ($name -notmatch '\.zip$') { continue }
+            if ($name -match 'source') { $sources.Add($entry) }
+            elseif ($name -match 'launcher') { $launchers.Add($entry) }
+            else { $packages.Add($entry) }
+        }
+    }
+    $files = @{}
+    $pkg = $null
+    if ($BestNum -gt 0) {
+        $candidate = @($packages | Where-Object { $_.Name -match ('core-?' + [string]$BestNum) } | Select-Object -First 1)
+        if ($candidate.Count -gt 0) { $pkg = $candidate[0] }
+    }
+    if ($null -eq $pkg -and $packages.Count -gt 0) {
+        $candidate = @($packages | Sort-Object { [int64]$_.Size } -Descending | Select-Object -First 1)
+        if ($candidate.Count -gt 0) { $pkg = $candidate[0] }
+    }
+    if ($null -ne $pkg) { $files['Package'] = $pkg }
+    if ($sources.Count -gt 0) { $files['Source'] = $sources[0] }
+    if ($launchers.Count -gt 0) { $files['Launcher'] = $launchers[0] }
+    if ($sums.Count -gt 0) { $files['Sums'] = $sums[0] }
+    return $files
+}
+
 function Get-CurrentSettingsSummary {
     $vals = Read-IniValues $script:SettingsPath
-    $keys = @('ray_tracing', 'upscaler', 'fsr_version', 'upscaler_mode', 'frame_generation', 'frame_generator', 'fsr_hudless', 'image_preset', 'texture_detail')
+    $keys = @('ray_tracing', 'rdna2_quality', 'upscaler', 'fsr_version', 'upscaler_mode', 'frame_generation', 'frame_generator', 'fsr_hudless', 'image_preset', 'texture_detail')
     $parts = @()
     foreach ($k in $keys) {
         $v = if ($vals.ContainsKey($k)) { [string]$vals[$k] } else { 'default' }
@@ -1589,12 +1710,15 @@ function Invoke-SelfTest {
         $settings = Join-Path $dataDir 'settings.ini'
         if ((Resolve-SettingsPath $script:LocalAppData) -ne $settings) { throw 'settings path resolve' }
         [IO.File]::WriteAllText($settings, "[picture]`r`nupscaler = xess ; keep comment`r`n# keep`r`nresolution = 2560x1440`r`n")
-        $backup = Update-SettingsFile $settings @{ upscaler = 'fsr'; ray_tracing = 'ps5'; motion_blur = 'off' } $script:BackupDir
+        $backup = Update-SettingsFile $settings @{ upscaler = 'fsr'; ray_tracing = 'ps5'; motion_blur = 'off'; rdna2_quality = 'auto'; shadow_alpha_shadow_quality = 'ultra'; water_reflection_ssr = 'on' } $script:BackupDir
         if (-not $backup -or -not (Test-Path -LiteralPath $backup -PathType Leaf)) { throw 'settings backup not created' }
         $vals = Read-IniValues $settings
         if ($vals['upscaler'] -ne 'fsr') { throw "settings update upscaler: $($vals['upscaler'])" }
         if ($vals['ray_tracing'] -ne 'ps5') { throw 'settings update ray_tracing' }
         if ($vals['resolution'] -ne '2560x1440') { throw 'settings update preserved row' }
+        if ($vals['rdna2_quality'] -ne 'auto') { throw 'settings update rdna2_quality' }
+        if ($vals['shadow_alpha_shadow_quality'] -ne 'ultra') { throw 'settings update shadow alpha' }
+        if ($vals['water_reflection_ssr'] -ne 'on') { throw 'settings update water ssr' }
         $afterText = [IO.File]::ReadAllText($settings)
         if ($afterText -notmatch '# keep') { throw 'settings comments not preserved' }
         $backups = @(Get-ChildItem -LiteralPath $script:BackupDir -Filter 'settings-*.ini' -File | Sort-Object LastWriteTime -Descending)
@@ -1604,10 +1728,20 @@ function Invoke-SelfTest {
         if ($restored['upscaler'] -ne 'xess') { throw 'restore failed' }
 
         foreach ($def in $script:SettingDefs) {
+            if (-not $en.ContainsKey([string]$def.Label)) { throw "missing label key: $($def.Label)" }
+            if (-not $en.ContainsKey([string]$def.Desc)) { throw "missing desc key: $($def.Desc)" }
             foreach ($choice in $def.Choices) {
                 if ($choice -eq 'default') { continue }
                 if ([string]::IsNullOrWhiteSpace($choice)) { throw "empty choice for $($def.Key)" }
             }
+        }
+        $seenKeys = @{}
+        foreach ($def in $script:SettingDefs) {
+            if ($seenKeys.ContainsKey([string]$def.Key)) { throw "duplicate setting row: $($def.Key)" }
+            $seenKeys[[string]$def.Key] = $true
+        }
+        foreach ($key in @('rdna2_quality', 'shadow_alpha_shadow_quality', 'ped_max_texture_quality', 'water_reflection_ssr', 'water_reflection_res_x', 'tex_lod_scale_buildings', 'texture_streaming_quality', 'imposter_quality', 'resolution', 'fps_mode', 'texture_preset', 'vram_target')) {
+            if (-not $seenKeys.ContainsKey($key)) { throw "missing setting row: $key" }
         }
         foreach ($name in $script:Presets.Keys) {
             $preset = $script:Presets[$name]
@@ -1641,7 +1775,7 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
         if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
-        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install', 'rec_auto_title', 'rec_auto_info', 'rec_auto_interval_3')) {
+        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install', 'rec_auto_title', 'rec_auto_info', 'rec_auto_interval_3', 'rdna2_quality', 'desc_rdna2_quality', 'upd_files_title', 'upd_download_source', 'upd_download_launcher', 'upd_download_sums', 'upd_file_package', 'upd_file_source', 'upd_file_launcher', 'upd_file_sums', 'upd_file_line', 'upd_file_missing', 'log_release_file_verified', 'log_release_file_downloaded')) {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
@@ -1750,15 +1884,34 @@ function Invoke-SelfTest {
         if ($afterSave.Count -ne 1 -or (Get-ObjectProp $afterSave[0] 'id' '') -ne 'selftest2') { throw 'batch-preserving result save failed' }
         if (@(Load-BenchBatches $script:StateDir).Count -ne 1) { throw 'batch lost after result save' }
 
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-11') -ne 'update') { throw 'release compare update' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-10') -ne 'current') { throw 'release compare current' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-9') -ne 'newer') { throw 'release compare newer' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-10-hotfix') -ne 'different') { throw 'release compare different' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-11' 'cyberpunk-rdna2-core-12') -ne 'update') { throw 'release compare update' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-11' 'cyberpunk-rdna2-core-11') -ne 'current') { throw 'release compare current' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-11' 'cyberpunk-rdna2-core-10') -ne 'newer') { throw 'release compare newer' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-11' 'cyberpunk-rdna2-core-11-hotfix') -ne 'different') { throw 'release compare different' }
         $riFallback = Get-CurrentReleaseInfo $tempBase
-        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-10' -or $riFallback.Version -ne 'Core 10') { throw 'release info fallback' }
-        [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-10","version":"Core 10","commit":"deadbeef"}', [Text.Encoding]::UTF8)
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-11' -or $riFallback.Version -ne 'Core 11') { throw 'release info fallback' }
+        [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-11","version":"Core 11","commit":"deadbeef"}', [Text.Encoding]::UTF8)
         $ri = Get-CurrentReleaseInfo $tempBase
-        if ($ri.Tag -ne 'cyberpunk-rdna2-core-10' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
+        if ($ri.Tag -ne 'cyberpunk-rdna2-core-11' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
+
+        $fakeBest = [pscustomobject]@{ tag_name = 'cyberpunk-rdna2-core-11'; draft = $false; assets = @(
+            [pscustomobject]@{ name = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip'; browser_download_url = 'https://example.invalid/pkg.zip'; size = 168000; digest = 'sha256:AABB' },
+            [pscustomobject]@{ name = 'cyberpunk-rdna2-launcher-standalone-core11.zip'; browser_download_url = 'https://example.invalid/launcher.zip'; size = 4000; digest = 'sha256:CCDD' },
+            [pscustomobject]@{ name = 'cyberpunk-rdna2-source-v3.1.1-core11.zip'; browser_download_url = 'https://example.invalid/src.zip'; size = 19000; digest = 'sha256:EEFF' },
+            [pscustomobject]@{ name = 'SHA256SUMS.txt'; browser_download_url = 'https://example.invalid/SHA256SUMS.txt'; size = 300; digest = '' }
+        ) }
+        $fakeOld = [pscustomobject]@{ tag_name = 'cyberpunk-rdna2-core-10'; draft = $false; assets = @(
+            [pscustomobject]@{ name = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core10.zip'; browser_download_url = 'https://example.invalid/pkg10.zip'; size = 160000; digest = 'sha256:1234' }
+        ) }
+        $fakeStandalone = [pscustomobject]@{ tag_name = 'cyberpunk-rdna2-launcher-standalone'; draft = $false; assets = @(
+            [pscustomobject]@{ name = 'cyberpunk-rdna2-launcher-only-core11.zip'; browser_download_url = 'https://example.invalid/launcher-only.zip'; size = 4000; digest = 'sha256:CCDD' }
+        ) }
+        $rf = Get-ReleaseFiles @($fakeBest, $fakeStandalone) $fakeBest 11
+        if ($rf['Package'].Name -ne 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip' -or $rf['Package'].Sha256 -ne 'aabb') { throw 'release files package' }
+        if ($rf['Source'].Name -notmatch 'source' -or $rf['Launcher'].Name -notmatch 'launcher' -or $rf['Sums'].Name -ne 'SHA256SUMS.txt') { throw 'release files source/launcher/sums' }
+        $rf2 = Get-ReleaseFiles @($fakeStandalone, $fakeOld) $fakeStandalone 0
+        if (-not $rf2.ContainsKey('Package') -or $rf2['Package'].Name -notmatch 'core10') { throw 'release files fallback package' }
+        if (-not $rf2.ContainsKey('Launcher') -or $rf2['Launcher'].Name -notmatch 'launcher') { throw 'release files fallback launcher' }
 
         $crashLogs = Get-LogsDirectory $script:LocalAppData
         New-Item -ItemType Directory -Force -Path $crashLogs | Out-Null
@@ -1893,6 +2046,14 @@ function Invoke-SelfTest {
         $unsafeBlocked = $false
         try { $null = Expand-UpdateStagingZip $unsafeZip (Join-Path $tempBase 'unsafe-stage') } catch { $unsafeBlocked = $true }
         if (-not $unsafeBlocked) { throw 'unsafe zip entry accepted' }
+        $bootRoot = Join-Path $tempBase 'bootstrap-root'
+        $bootState = Join-Path $tempBase 'bootstrap-state'
+        New-Item -ItemType Directory -Force -Path $bootRoot | Out-Null
+        $bootInstall = Install-UpdateFromZip $updZip $bootRoot $bootState 'Core 11' 'cyberpunk-rdna2-core-8' $updZipSha
+        if (@($bootInstall.Installed).Count -lt 4) { throw 'bootstrap install count' }
+        if ([IO.File]::ReadAllText((Join-Path $bootRoot 'victory-amd.exe')) -ne 'new-exe') { throw 'bootstrap install exe' }
+        if (-not (Test-Path -LiteralPath (Join-Path $bootRoot 'cyberpunk-rdna2-launcher.ps1') -PathType Leaf)) { throw 'bootstrap install launcher' }
+        if (-not (Test-Path -LiteralPath $bootInstall.PreUpdateDir -PathType Container)) { throw 'bootstrap pre-update dir' }
         $rbRoot = Join-Path $tempBase 'update-rollback-root'
         New-Item -ItemType Directory -Force -Path (Join-Path $rbRoot 'scripts') | Out-Null
         [IO.File]::WriteAllText((Join-Path $rbRoot 'victory-amd.exe'), 'old2-exe', [Text.Encoding]::ASCII)
@@ -2062,6 +2223,8 @@ $script:UpdStatus = @{ Key = ''; Args = @() }
 $script:UpdJob = $null
 $script:UpdTimer = $null
 $script:UpdDest = ''
+$script:UpdActiveDest = ''
+$script:UpdDownloadKind = 'package'
 $script:UpdAssetSize = 0
 $script:UpdAssetName = ''
 $script:UpdDownloadBusy = $false
@@ -2274,23 +2437,28 @@ $xaml = @'
             </ScrollViewer>
           </Border>
           <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
-            <StackPanel>
-              <TextBlock x:Name="UpscaleSectionTitle" Style="{StaticResource SectionHeader}"/>
-              <StackPanel x:Name="UpscaleRows"/>
-            </StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="UpscaleSectionTitle" Style="{StaticResource SectionHeader}"/>
+                <StackPanel x:Name="UpscaleRows"/>
+              </StackPanel>
+            </ScrollViewer>
           </Border>
           <Border Grid.Column="4" Style="{StaticResource GlassPanel}">
             <Grid>
               <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="118"/>
               </Grid.RowDefinitions>
-              <TextBlock x:Name="QualitySectionTitle" Grid.Row="0" Style="{StaticResource SectionHeader}"/>
-              <StackPanel x:Name="QualityRows" Grid.Row="1"/>
-              <TextBlock x:Name="LogTitle" Grid.Row="2" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
-              <Border Grid.Row="3" Background="#C805030B" BorderBrush="#5CE8FF33" BorderThickness="1" CornerRadius="5" Padding="5">
+              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                  <TextBlock x:Name="QualitySectionTitle" Style="{StaticResource SectionHeader}"/>
+                  <StackPanel x:Name="QualityRows"/>
+                </StackPanel>
+              </ScrollViewer>
+              <TextBlock x:Name="LogTitle" Grid.Row="1" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
+              <Border Grid.Row="2" Background="#C805030B" BorderBrush="#5CE8FF33" BorderThickness="1" CornerRadius="5" Padding="5">
                 <TextBox x:Name="LogBox" IsReadOnly="True" Background="Transparent" Foreground="#B9E9FF" BorderThickness="0"
                          FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
               </Border>
@@ -2553,7 +2721,21 @@ $xaml = @'
                 </Grid>
                 <TextBlock x:Name="UpdStatusText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
                 <TextBlock x:Name="UpdLatestTitle" Style="{StaticResource SectionHeader}"/>
-                <TextBlock x:Name="UpdLatestText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="UpdLatestText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="UpdFilesTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdFilesText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="UpdDownloadSourceBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdDownloadLauncherBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdDownloadSumsBtn" Grid.Column="4" Style="{StaticResource NeonButton}"/>
+                </Grid>
                 <TextBlock x:Name="UpdProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
                 <Button x:Name="UpdInstallBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,8" Background="#2A0B2A" BorderBrush="#5CE8FF"/>
                 <Button x:Name="UpdOpenFolderBtn" Style="{StaticResource NeonButton}"/>
@@ -2714,6 +2896,11 @@ $script:UpdDownloadBtn = N 'UpdDownloadBtn'
 $script:UpdStatusText = N 'UpdStatusText'
 $script:UpdLatestTitle = N 'UpdLatestTitle'
 $script:UpdLatestText = N 'UpdLatestText'
+$script:UpdFilesTitle = N 'UpdFilesTitle'
+$script:UpdFilesText = N 'UpdFilesText'
+$script:UpdDownloadSourceBtn = N 'UpdDownloadSourceBtn'
+$script:UpdDownloadLauncherBtn = N 'UpdDownloadLauncherBtn'
+$script:UpdDownloadSumsBtn = N 'UpdDownloadSumsBtn'
 $script:UpdProgressText = N 'UpdProgressText'
 $script:UpdInstallBtn = N 'UpdInstallBtn'
 $script:UpdOpenFolderBtn = N 'UpdOpenFolderBtn'
@@ -2792,6 +2979,10 @@ Add-TextItem $script:UpdCheckBtn 'upd_check'
 Add-TextItem $script:UpdOpenReleaseBtn 'upd_open_release'
 Add-TextItem $script:UpdDownloadBtn 'upd_download'
 Add-TextItem $script:UpdLatestTitle 'upd_latest_title'
+Add-TextItem $script:UpdFilesTitle 'upd_files_title'
+Add-TextItem $script:UpdDownloadSourceBtn 'upd_download_source'
+Add-TextItem $script:UpdDownloadLauncherBtn 'upd_download_launcher'
+Add-TextItem $script:UpdDownloadSumsBtn 'upd_download_sums'
 Add-TextItem $script:UpdInstallBtn 'upd_install'
 Add-TextItem $script:UpdOpenFolderBtn 'upd_open_folder'
 
@@ -3794,15 +3985,37 @@ function Refresh-UpdateUi {
         $shaText = [string]$r.Sha256
         if (-not $shaText) { $shaText = '-' }
         $script:UpdLatestText.Text = Format-Text (T 'upd_latest_format') @([string]$r.Tag, [string]$r.Name, (Format-ShortDate ([string]$r.Published)), $assetName, $sizeText, $shaText, [string]$r.HtmlUrl)
+        $files = Get-ObjectProp $script:UpdRelease 'Files' @{}
+        if ($files -isnot [System.Collections.IDictionary]) { $files = @{} }
+        $fileLines = New-Object System.Collections.Generic.List[string]
+        foreach ($pair in @(@('Package', 'upd_file_package'), @('Source', 'upd_file_source'), @('Launcher', 'upd_file_launcher'), @('Sums', 'upd_file_sums'))) {
+            $kind = [string]$pair[0]
+            if ($files.ContainsKey($kind)) {
+                $f = $files[$kind]
+                $fileSize = '-'
+                if ([int64](Get-ObjectProp $f 'Size' 0) -gt 0) { $fileSize = Format-Inv ([double](Get-ObjectProp $f 'Size' 0) / 1MB) 2 }
+                $fileLines.Add((Format-Text (T 'upd_file_line') @((T ([string]$pair[1])), [string](Get-ObjectProp $f 'Name' '-'), $fileSize)))
+            }
+        }
+        if ($fileLines.Count -gt 0) { $script:UpdFilesText.Text = ($fileLines -join "`n") } else { $script:UpdFilesText.Text = T 'upd_files_none' }
     } else {
         $script:UpdLatestText.Text = T 'upd_latest_unknown'
+        $script:UpdFilesText.Text = T 'upd_files_unknown'
     }
     if (-not $script:UpdDownloadBusy -and -not $script:UpdInstallBusy) { $script:UpdProgressText.Text = '' }
     $busyAny = ($script:UpdDownloadBusy -or $script:UpdInstallBusy)
     $verified = ([bool]$script:UpdDownloadedVerified) -and (-not [string]::IsNullOrWhiteSpace([string]$script:UpdDest)) -and (Test-Path -LiteralPath ([string]$script:UpdDest) -PathType Leaf)
+    $files = @{}
+    if ($script:UpdRelease) {
+        $files = Get-ObjectProp $script:UpdRelease 'Files' @{}
+        if ($files -isnot [System.Collections.IDictionary]) { $files = @{} }
+    }
     $script:UpdCheckBtn.IsEnabled = (-not $busyAny)
     $script:UpdOpenReleaseBtn.IsEnabled = (($null -ne $script:UpdRelease) -and (-not $script:UpdInstallBusy))
     $script:UpdDownloadBtn.IsEnabled = ((-not $busyAny) -and ($null -ne $script:UpdRelease) -and [bool]$script:UpdRelease.AssetUrl)
+    $script:UpdDownloadSourceBtn.IsEnabled = ((-not $busyAny) -and $files.ContainsKey('Source'))
+    $script:UpdDownloadLauncherBtn.IsEnabled = ((-not $busyAny) -and $files.ContainsKey('Launcher'))
+    $script:UpdDownloadSumsBtn.IsEnabled = ((-not $busyAny) -and $files.ContainsKey('Sums'))
     $script:UpdOpenFolderBtn.IsEnabled = (-not $busyAny)
     $script:UpdInstallBtn.IsEnabled = ($verified -and (-not $busyAny))
 }
@@ -3843,30 +4056,23 @@ function Check-Updates {
         return
     }
     $tag = [string](Get-ObjectProp $best 'tag_name' '')
-    $assets = @(Get-ObjectProp $best 'assets' @())
-    $zipAsset = $null
-    $zips = @($assets | Where-Object { ([string](Get-ObjectProp $_ 'name' '')) -match '\.zip$' -and ([string](Get-ObjectProp $_ 'name' '')) -notmatch 'source' })
-    if ($bestNum -gt 0) {
-        $zipAsset = $zips | Where-Object { ([string](Get-ObjectProp $_ 'name' '')) -match ('core-?' + [string]$bestNum) } | Select-Object -First 1
-    }
-    if (-not $zipAsset) { $zipAsset = $zips | Sort-Object { [int64](Get-ObjectProp $_ 'size' 0) } -Descending | Select-Object -First 1 }
-    $sha = ''
-    if ($zipAsset) {
-        $digest = [string](Get-ObjectProp $zipAsset 'digest' '')
-        if ($digest) { $sha = ($digest -replace '^sha256:', '').ToLowerInvariant() }
-    }
-    $sumsAsset = $assets | Where-Object { [string](Get-ObjectProp $_ 'name' '') -eq 'SHA256SUMS.txt' } | Select-Object -First 1
+    $files = Get-ReleaseFiles $releases $best $bestNum
+    $pkg = $null
+    if ($files.ContainsKey('Package')) { $pkg = $files['Package'] }
+    $sumsUrl = ''
+    if ($files.ContainsKey('Sums')) { $sumsUrl = [string]$files['Sums'].Url }
     $script:UpdRelease = @{
         Tag = $tag
         Name = [string](Get-ObjectProp $best 'name' $tag)
         Published = [string](Get-ObjectProp $best 'published_at' '')
         HtmlUrl = [string](Get-ObjectProp $best 'html_url' $script:ReleasesUrl)
         Prerelease = [bool](Get-ObjectProp $best 'prerelease' $false)
-        AssetName = $(if ($zipAsset) { [string](Get-ObjectProp $zipAsset 'name' '') } else { '' })
-        AssetSize = $(if ($zipAsset) { [int64](Get-ObjectProp $zipAsset 'size' 0) } else { [int64]0 })
-        AssetUrl = $(if ($zipAsset) { [string](Get-ObjectProp $zipAsset 'browser_download_url' '') } else { '' })
-        Sha256 = $sha
-        SumsUrl = $(if ($sumsAsset) { [string](Get-ObjectProp $sumsAsset 'browser_download_url' '') } else { '' })
+        AssetName = $(if ($pkg) { [string]$pkg.Name } else { '' })
+        AssetSize = $(if ($pkg) { [int64]$pkg.Size } else { [int64]0 })
+        AssetUrl = $(if ($pkg) { [string]$pkg.Url } else { '' })
+        Sha256 = $(if ($pkg) { [string]$pkg.Sha256 } else { '' })
+        SumsUrl = $sumsUrl
+        Files = $files
         Relation = (Compare-ReleaseTags ([string]$cur.Tag) $tag)
     }
     $relation = [string]$script:UpdRelease.Relation
@@ -3878,27 +4084,46 @@ function Check-Updates {
     Refresh-UpdateUi
 }
 
-function Start-UpdateDownload {
+function Start-ReleaseFileDownload([string]$Kind) {
     if ($script:UpdDownloadBusy) { return }
-    if (-not $script:UpdRelease -or -not $script:UpdRelease.AssetUrl) {
+    if (-not $script:UpdRelease) {
         Set-UpdateStatus 'upd_need_check'
         return
     }
+    $entry = $null
+    if ($Kind -eq 'package') {
+        if (-not $script:UpdRelease.AssetUrl) { Set-UpdateStatus 'upd_need_check'; return }
+        $entry = @{
+            Name = [string]$script:UpdRelease.AssetName; Size = [int64]$script:UpdRelease.AssetSize;
+            Url = [string]$script:UpdRelease.AssetUrl; Sha256 = [string]$script:UpdRelease.Sha256
+        }
+    } else {
+        $files = Get-ObjectProp $script:UpdRelease 'Files' @{}
+        if ($files -is [System.Collections.IDictionary] -and $files.ContainsKey($Kind)) { $entry = $files[$Kind] }
+        if ($null -eq $entry -or -not [string](Get-ObjectProp $entry 'Url' '')) {
+            Set-UpdateStatus 'upd_file_missing' @((T ('upd_file_' + $Kind)))
+            return
+        }
+    }
     $destDir = Join-Path $script:StateDir 'updates'
     New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-    $assetName = [IO.Path]::GetFileName([string]$script:UpdRelease.AssetName)
+    $assetName = [IO.Path]::GetFileName([string](Get-ObjectProp $entry 'Name' ''))
     if (-not $assetName) { Set-UpdateStatus 'upd_need_check'; return }
     $dest = Join-Path $destDir $assetName
     if (Test-Path -LiteralPath $dest -PathType Leaf) { Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue }
-    $url = [string]$script:UpdRelease.AssetUrl
-    $sha = [string]$script:UpdRelease.Sha256
+    $url = [string](Get-ObjectProp $entry 'Url' '')
+    $sha = [string](Get-ObjectProp $entry 'Sha256' '')
     $sumsUrl = [string]$script:UpdRelease.SumsUrl
-    $script:UpdDest = $dest
-    $script:UpdAssetSize = [int64]$script:UpdRelease.AssetSize
+    $script:UpdActiveDest = $dest
+    $script:UpdDownloadKind = $Kind
+    $script:UpdAssetSize = [int64](Get-ObjectProp $entry 'Size' 0)
     $script:UpdAssetName = $assetName
-    $script:UpdDownloadedVerified = $false
-    $script:UpdDownloadedSha = ''
-    $script:UpdDownloadExpectedSha = ''
+    if ($Kind -eq 'package') {
+        $script:UpdDest = $dest
+        $script:UpdDownloadedVerified = $false
+        $script:UpdDownloadedSha = ''
+        $script:UpdDownloadExpectedSha = ''
+    }
     $script:UpdDownloadBusy = $true
     try {
         $script:UpdJob = Start-Job -ScriptBlock {
@@ -3937,6 +4162,10 @@ function Start-UpdateDownload {
     $script:UpdProgressText.Text = Format-Text (T 'upd_downloading') @($assetName, '0', '0.0', (Format-Inv ([double]$script:UpdAssetSize / 1MB) 1))
 }
 
+function Start-UpdateDownload {
+    Start-ReleaseFileDownload 'package'
+}
+
 function Update-UpdateDownload {
     if (-not $script:UpdJob) {
         if ($script:UpdTimer) { $script:UpdTimer.Stop() }
@@ -3944,8 +4173,8 @@ function Update-UpdateDownload {
     }
     $job = $script:UpdJob
     $got = [int64]0
-    if ($script:UpdDest -and (Test-Path -LiteralPath $script:UpdDest -PathType Leaf)) {
-        try { $got = (Get-Item -LiteralPath $script:UpdDest).Length } catch { }
+    if ($script:UpdActiveDest -and (Test-Path -LiteralPath $script:UpdActiveDest -PathType Leaf)) {
+        try { $got = (Get-Item -LiteralPath $script:UpdActiveDest).Length } catch { }
     }
     $size = [int64]$script:UpdAssetSize
     $sizeMb = Format-Inv ([double]$size / 1MB) 1
@@ -3962,14 +4191,17 @@ function Update-UpdateDownload {
     $script:UpdJob = $null
     if ($script:UpdTimer) { $script:UpdTimer.Stop() }
     $script:UpdDownloadBusy = $false
+    $kind = [string]$script:UpdDownloadKind
     $obj = $null
     if ($resultText) { try { $obj = $resultText | ConvertFrom-Json } catch { $obj = $null } }
-    $destName = [IO.Path]::GetFileName([string]$script:UpdDest)
+    $destName = [IO.Path]::GetFileName([string]$script:UpdActiveDest)
     if (-not $obj -or -not [bool](Get-ObjectProp $obj 'Ok' $false)) {
         $err = [string](Get-ObjectProp $obj 'Error' (T 'upd_download_unknown_error'))
-        $script:UpdDownloadedVerified = $false
-        $script:UpdDownloadedSha = ''
-        $script:UpdDownloadExpectedSha = ''
+        if ($kind -eq 'package') {
+            $script:UpdDownloadedVerified = $false
+            $script:UpdDownloadedSha = ''
+            $script:UpdDownloadExpectedSha = ''
+        }
         Set-UpdateStatus 'upd_download_failed' @($err)
         Add-Log (Format-Text (T 'log_update_failed') @($err))
         Refresh-UpdateUi
@@ -3980,24 +4212,34 @@ function Update-UpdateDownload {
     $expected = [string](Get-ObjectProp $obj 'Expected' '')
     if ($expected) {
         if ($actual -eq $expected) {
-            $script:UpdDownloadedVerified = $true
-            $script:UpdDownloadedSha = $actual
-            $script:UpdDownloadExpectedSha = $expected
+            if ($kind -eq 'package') {
+                $script:UpdDownloadedVerified = $true
+                $script:UpdDownloadedSha = $actual
+                $script:UpdDownloadExpectedSha = $expected
+                Add-Log (Format-Text (T 'log_update_verified') @($destName, $actual))
+            } else {
+                Add-Log (Format-Text (T 'log_release_file_verified') @($destName, $actual))
+            }
             Set-UpdateStatus 'upd_download_done' @($destName)
-            Add-Log (Format-Text (T 'log_update_verified') @($destName, $actual))
         } else {
-            $script:UpdDownloadedVerified = $false
-            $script:UpdDownloadedSha = $actual
-            $script:UpdDownloadExpectedSha = $expected
+            if ($kind -eq 'package') {
+                $script:UpdDownloadedVerified = $false
+                $script:UpdDownloadedSha = $actual
+                $script:UpdDownloadExpectedSha = $expected
+            }
             Set-UpdateStatus 'upd_download_mismatch' @($destName, $actual, $expected)
             Add-Log (Format-Text (T 'log_update_failed') @('sha256 mismatch'))
         }
     } else {
-        $script:UpdDownloadedVerified = $false
-        $script:UpdDownloadedSha = $actual
-        $script:UpdDownloadExpectedSha = ''
+        if ($kind -eq 'package') {
+            $script:UpdDownloadedVerified = $false
+            $script:UpdDownloadedSha = $actual
+            $script:UpdDownloadExpectedSha = ''
+            Add-Log (Format-Text (T 'log_update_downloaded') @($destName))
+        } else {
+            Add-Log (Format-Text (T 'log_release_file_downloaded') @($destName))
+        }
         Set-UpdateStatus 'upd_download_done_unverified' @($destName)
-        Add-Log (Format-Text (T 'log_update_downloaded') @($destName))
     }
     Refresh-UpdateUi
     $script:UpdProgressText.Text = Format-Text (T ([string]$script:UpdStatus.Key)) $script:UpdStatus.Args
@@ -4531,6 +4773,9 @@ function Initialize-Ui {
     $script:RecRollbackBtn.Add_Click({ Rollback-HealthyUi })
     $script:UpdCheckBtn.Add_Click({ Check-Updates })
     $script:UpdDownloadBtn.Add_Click({ Start-UpdateDownload })
+    $script:UpdDownloadSourceBtn.Add_Click({ Start-ReleaseFileDownload 'source' })
+    $script:UpdDownloadLauncherBtn.Add_Click({ Start-ReleaseFileDownload 'launcher' })
+    $script:UpdDownloadSumsBtn.Add_Click({ Start-ReleaseFileDownload 'sums' })
     $script:UpdInstallBtn.Add_Click({ Install-UpdateUi })
     $script:UpdOpenReleaseBtn.Add_Click({
         if (-not $script:UpdRelease) { Set-UpdateStatus 'upd_need_check'; return }

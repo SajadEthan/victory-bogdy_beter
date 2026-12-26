@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 6 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 7 (3.1.1)
 
 ## Scope
 
@@ -13,7 +13,34 @@ This cumulative build covers:
 - Core 4: FSR 4.1.2 and Frame Generation fixes/optimizations for RDNA 2 (HUDless default, temporal pause reset, FG context reset, exact-size motion-vector copies and fitted input descriptions, pool/ring trim default, no per-frame Vec allocations, explicit FSR 3.1 FG fallback path logging);
 - Core 5: cyberpunk-rdna2 Windows desktop launcher (WPF PowerShell UI, bilingual FA/EN, animated neon city, presets/FSR-XeSS-FG/RT-quality controls, game folder detection, settings backup/restore, safe shader cache prepare, run game, compiled WinExe stub with icon/metadata) and a complete default `cyberpunk-rdna2` Bogdy Menu F10 theme with generated logo/banner/selection artwork;
 - Core 6: launcher **benchmark center** (`BOGDY_FRAME_CSV` short 30/60/90 s benchmark, Average FPS/1% low/0.1% low/min/P99, best-effort VRAM/temperature/power peaks with sources, automatic RX 6800 XT preset recommendation and apply, saved results and A/B comparison), **recovery center** (DXGI/DRED crash detection and automatic txt/json reports, full backup/restore ZIP of saves+settings+shader cache, healthy version snapshot and one-click rollback), **update center** connected to the public GitHub repository Releases (check, details, background download with SHA-256 verification), `release-info.json` in the package, full patched engine source archive published with the release, checksums for package/source/exe;
+- Core 7: benchmark scene/route labels (City street, Driving, Interior) stored with every result, automatic 3-run benchmark mode with same duration/settings (closes the game and relaunches `PLAY_AMD.ps1` between runs), persisted multi-run summary (average FPS, average 1% low, worst 1% low, peak VRAM/temperature, average-FPS spread and 0–100 consistency score) in the `batches` list of `benchmarks\results.json`, scene-aware A/B comparison suggestions and mismatch warning, schema-2 results file preserving batches on result saves;
 - packaging an installable Windows x64 (x86-64-v3) build with install/rollback guides and test report.
+
+## Core 7: benchmark scene labels and multi-run
+
+### What was added
+
+- `launcher/cyberpunk-rdna2-launcher.ps1`:
+  - **Scene selector:** `$script:BenchScenes = @('city','driving','interior')`; UI selector (`BenchScenePrevBtn`/`BenchSceneText`/`BenchSceneNextBtn`) in the Benchmark tab; `Get-BenchSceneKey` (missing/legacy scene → `unlabeled`) and `Get-BenchSceneDisplay`; each saved result now includes `scene`, `batch_id`, `run_index` and `run_total`; saved-result labels show the scene (`bench_result_line_scene`).
+  - **Run mode selector:** `$script:BenchRunChoices = @(1,3)`; UI selector (`BenchRunsPrevBtn`/`BenchRunsText`/`BenchRunsNextBtn`) with Single run / 3 runs (auto). `Start-Benchmark` initializes `$script:BenchBatch` for multi-run; `Start-BenchmarkRun` starts each run with a fresh CSV; `Complete-Benchmark` appends the individual result to the batch and, while runs remain, sets `PendingNext` + `AutoClosing`; `Close-BenchGameForNextRun` requests the game window to close (and `Update-BenchCloseTimer` kills the game process after 5 s if it did not exit); `Update-ProcessWatch` keeps the launcher busy while `PendingNext`, starts `$script:BenchNextTimer` (2 s) and suppresses exit-code-only crash reports for intentional auto-closes (log marker crash detection still runs); `Start-BenchNextRunFromBatch` relaunches the next run with the same scene, duration and settings. A failed run aborts the batch with a localized reason; completed individual runs stay saved. Launcher window stays minimized between runs and restores after the final run.
+  - **Multi-run summary:** `Get-BenchBatchSummary` computes `runs`, `avg_fps` (mean of run average FPS), `low1_fps` (mean of run 1% lows), `worst_low1_fps`, `vram_peak_mb` (max), `temp_peak_c` (max), `avg_fps_spread` and `consistency_score = clamp(0,100, 100 × (1 − spread ÷ mean avg FPS))`; `Format-BenchBatchSummary` renders it; `Save-BenchBatch` stores it in the `batches` array of `benchmarks\results.json` (schema 2, last 20 batches); `Refresh-BenchBatchUi` shows the latest batch or in-progress state; `Load-BenchBatches`/`Read-BenchData`/`Write-BenchData` replace the old results-only reader/writer and `Save-BenchResults` preserves existing batches when saving a result.
+  - **Scene-aware comparison:** `Get-BenchSceneNeighborIndex` finds same-scene neighbors in either direction with an excluded index; `Get-BenchInitialIndices` picks the newest result as A and a same-scene partner as B when available (else previous result); `Move-BenchSelection` cycles A across all results, snaps B to a same-scene neighbor, and cycles B only through same-scene results when one exists (falling back to other results otherwise); `Get-BenchComparisonText` adds a localized warning with both scene labels when A and B have different scenes.
+  - **Related selector fix:** stepper button labels (`<`, `>`) are now set for all benchmark/recovery selectors in `Update-LanguageUi`.
+  - **SelfTest additions:** scene key/legacy display, same-scene neighbor search (forward/backward/exclusion/none/empty), initial A/B selection preferring same scene and fallback, scene-mismatch comparison warning present on different scenes and absent on same scene, result label contains scene, batch summary math (synthetic runs 100/90/110 avg FPS → avg 100, avg 1% low 70, worst 1% low 65, peak VRAM 8500, peak temp 74, spread 20, consistency 80.0%), single-run consistency 100, batch format text, `Save-BenchBatch`/`Load-BenchBatches`, preserving batches across `Save-BenchResults`; fallback release info/compare tests updated to Core 7; new EN/FA key presence and parity.
+- `launcher/lang/en.json` + `launcher/lang/fa.json`: new scene (city/driving/interior/unlabeled), run mode, multi-run status/log/summary and scene-mismatch keys; `brand_hint` updated to Core 7; benchmark intro updated to mention scene and multi-run.
+- `launcher/cyberpunk-rdna2-launcher.cs`: assembly/file version 7.0.0.0.
+- `tools/package-core.ps1`: Core 7 tag/zip/source names, `release-info.json` version Core 7, copies `BENCHMARK-RECOVERY-UPDATES.md`, source archive `cyberpunk-rdna2-source-v3.1.1-core7.zip`, `SHA256SUMS.txt` for package/source/exe.
+- `.github/workflows/build-core.yml`: release title `cyberpunk-rdna2 Core 7 - Benchmark Scenes & Multi-Run (3.1.1)`; uploads package ZIP, source ZIP and `SHA256SUMS.txt` to `cyberpunk-rdna2-core-7`.
+- `docs/BENCHMARK-RECOVERY-UPDATES.md`, `LAUNCHER.md`, `CYBERPUNK-RDNA2-README.md`, `ROLLBACK.md`, `RELEASE-NOTES.md`, `TEST-REPORT.md` updated for Core 7 scenes/multi-run.
+
+### Validation
+
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root <repo>` (Windows PowerShell 5.1): all previous checks plus the Core 7 scene helper, neighbor selection, comparison warning, batch summary math, batch persistence and key/parity checks.
+- `csc.exe` compiles the launcher stub with icon into the packaged exe during packaging; all Core 1–4 engine unit tests run; packaging produces the Core 7 package with `release-info.json`, the Core 7 source archive and `SHA256SUMS.txt`.
+
+### Limit
+
+No physical RX 6800 XT/Windows desktop was available in the build environment. The real 3-run engine benchmark (automatic game close and relaunch between runs, in-world recording, timing of the 2 s restart delay, sensor values), the new WPF scene/run selectors and batch summary rendering, and a live in-launcher GitHub release check/download were not observed on hardware; they are validated by SelfTest, XAML/JSON well-formedness checks and Windows CI packaging. Real hardware confirmation of the automatic game close/relaunch behavior on the user's setup is still required.
 
 ## Core 6: benchmark, recovery and update center
 

@@ -6,7 +6,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 6'
+$script:VersionLabel = 'Core 7'
+$script:BenchScenes = @('city', 'driving', 'interior')
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
 $script:Strings = @{}
@@ -575,22 +576,159 @@ function Get-PresetRecommendation($Stats, [double]$VramPeakMB = 0, [double]$Temp
     return @{ Preset = 'ps5'; ReasonKey = 'bench_reason_ps5' }
 }
 
-function Load-BenchResults([string]$StateDir) {
+function Read-BenchData([string]$StateDir) {
+    $out = @{ Results = @(); Batches = @() }
     $file = Join-Path (Get-BenchmarkDir $StateDir) 'results.json'
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return @() }
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $out }
     try {
         $doc = [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) | ConvertFrom-Json
-        if ($doc.PSObject.Properties.Name -contains 'results') { return @($doc.results) }
+        if ($doc.PSObject.Properties.Name -contains 'results') { $out.Results = @($doc.results) }
+        if ($doc.PSObject.Properties.Name -contains 'batches') { $out.Batches = @($doc.batches) }
     } catch { }
-    return @()
+    return $out
 }
 
-function Save-BenchResults([string]$StateDir, [object[]]$Results) {
+function Write-BenchData([string]$StateDir, [object[]]$Results, [object[]]$Batches) {
     $dir = Get-BenchmarkDir $StateDir
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $file = Join-Path $dir 'results.json'
-    $doc = [ordered]@{ schema = 1; results = @($Results) }
+    $doc = [ordered]@{ schema = 2; results = @($Results); batches = @($Batches) }
     [IO.File]::WriteAllText($file, ($doc | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+}
+
+function Load-BenchResults([string]$StateDir) {
+    $data = Read-BenchData $StateDir
+    return @($data.Results)
+}
+
+function Save-BenchResults([string]$StateDir, [object[]]$Results) {
+    $data = Read-BenchData $StateDir
+    Write-BenchData $StateDir $Results @($data.Batches)
+}
+
+function Load-BenchBatches([string]$StateDir) {
+    $data = Read-BenchData $StateDir
+    return @($data.Batches)
+}
+
+function Save-BenchBatch([string]$StateDir, $Batch) {
+    $data = Read-BenchData $StateDir
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($b in @($data.Batches)) { if ($b) { $list.Add($b) } }
+    $list.Add($Batch)
+    $arr = $list.ToArray()
+    if ($arr.Count -gt 20) { $arr = $arr[($arr.Count - 20)..($arr.Count - 1)] }
+    Write-BenchData $StateDir @($data.Results) $arr
+}
+
+function Get-BenchSceneKey($Result) {
+    $v = [string](Get-ObjectProp $Result 'scene' '')
+    if ([string]::IsNullOrWhiteSpace($v)) { return 'unlabeled' }
+    if ($script:BenchScenes -contains $v) { return $v }
+    return 'unlabeled'
+}
+
+function Get-BenchSceneDisplay([string]$Key) {
+    $k = $Key
+    if ([string]::IsNullOrWhiteSpace($k)) { $k = 'unlabeled' }
+    $tk = 'bench_scene_' + $k
+    $text = T $tk
+    if ($text -eq $tk) { return $k }
+    return $text
+}
+
+function Get-BenchSceneNeighborIndex([object[]]$Results, [int]$FromIndex, [string]$SceneKey, [int]$Step, [int]$ExcludeIndex = -1) {
+    if ($null -eq $Results) { return -1 }
+    $count = $Results.Count
+    if ($count -eq 0) { return -1 }
+    $dir = if ($Step -lt 0) { -1 } else { 1 }
+    for ($n = 1; $n -le $count; $n++) {
+        $idx = (($FromIndex + $dir * $n) % $count + $count) % $count
+        if ($idx -eq $ExcludeIndex) { continue }
+        if ((Get-BenchSceneKey $Results[$idx]) -eq $SceneKey) { return $idx }
+    }
+    return -1
+}
+
+function Get-BenchInitialIndices([object[]]$Results) {
+    if ($null -eq $Results) { return @{ A = 0; B = 0 } }
+    $count = $Results.Count
+    if ($count -eq 0) { return @{ A = 0; B = 0 } }
+    $a = $count - 1
+    $scene = Get-BenchSceneKey $Results[$a]
+    $b = Get-BenchSceneNeighborIndex $Results $a $scene (-1) $a
+    if ($b -lt 0) {
+        if ($a -gt 0) { $b = $a - 1 } else { $b = $a }
+    }
+    return @{ A = $a; B = $b }
+}
+
+function Get-BenchBatchSummary([object[]]$Runs, [string]$Scene, [string]$BatchId, [double]$Duration) {
+    if ($null -eq $Runs) { return $null }
+    $count = $Runs.Count
+    if ($count -eq 0) { return $null }
+    $sumAvg = 0.0
+    $sumLow = 0.0
+    $worstLow = [double]::MaxValue
+    $minAvg = [double]::MaxValue
+    $maxAvg = [double]::MinValue
+    $peakVram = 0.0
+    $peakTemp = 0.0
+    $peakPower = 0.0
+    foreach ($r in $Runs) {
+        $avg = Convert-InvDouble (Get-ObjectProp $r 'avg_fps' 0)
+        $low = Convert-InvDouble (Get-ObjectProp $r 'low1_fps' 0)
+        $vram = Convert-InvDouble (Get-ObjectProp $r 'vram_peak_mb' 0)
+        $temp = Convert-InvDouble (Get-ObjectProp $r 'temp_peak_c' 0)
+        $power = Convert-InvDouble (Get-ObjectProp $r 'power_peak_w' 0)
+        $sumAvg = $sumAvg + $avg
+        $sumLow = $sumLow + $low
+        if ($low -lt $worstLow) { $worstLow = $low }
+        if ($avg -lt $minAvg) { $minAvg = $avg }
+        if ($avg -gt $maxAvg) { $maxAvg = $avg }
+        if ($vram -gt $peakVram) { $peakVram = $vram }
+        if ($temp -gt $peakTemp) { $peakTemp = $temp }
+        if ($power -gt $peakPower) { $peakPower = $power }
+    }
+    $meanAvg = $sumAvg / $count
+    $meanLow = $sumLow / $count
+    $spread = $maxAvg - $minAvg
+    $score = 0.0
+    if ($meanAvg -gt 0) {
+        $score = 100.0 * (1.0 - ($spread / $meanAvg))
+        if ($score -lt 0) { $score = 0.0 }
+        if ($score -gt 100) { $score = 100.0 }
+    }
+    return [ordered]@{
+        id = ('batch-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+        date = (Get-Date).ToString('o')
+        scene = $Scene
+        batch_id = $BatchId
+        runs = $count
+        duration_s = $Duration
+        avg_fps = [Math]::Round($meanAvg, 2)
+        low1_fps = [Math]::Round($meanLow, 2)
+        worst_low1_fps = [Math]::Round($worstLow, 2)
+        vram_peak_mb = [Math]::Round($peakVram, 1)
+        temp_peak_c = [Math]::Round($peakTemp, 1)
+        power_peak_w = [Math]::Round($peakPower, 1)
+        avg_fps_spread = [Math]::Round($spread, 2)
+        consistency_score = [Math]::Round($score, 1)
+    }
+}
+
+function Format-BenchBatchSummary($Batch) {
+    if (-not $Batch) { return '' }
+    $runs = [string](Get-ObjectProp $Batch 'runs' 0)
+    $scene = Get-BenchSceneDisplay ([string](Get-ObjectProp $Batch 'scene' ''))
+    $avg = Format-Inv (Get-ObjectProp $Batch 'avg_fps' 0) 1
+    $low = Format-Inv (Get-ObjectProp $Batch 'low1_fps' 0) 1
+    $worst = Format-Inv (Get-ObjectProp $Batch 'worst_low1_fps' 0) 1
+    $vram = Format-BenchValue (Get-ObjectProp $Batch 'vram_peak_mb' 0) 0 ' MB' $false
+    $temp = Format-BenchValue (Get-ObjectProp $Batch 'temp_peak_c' 0) 1 ' C' $false
+    $score = Format-Inv (Get-ObjectProp $Batch 'consistency_score' 0) 1
+    $spread = Format-Inv (Get-ObjectProp $Batch 'avg_fps_spread' 0) 1
+    return (Format-Text (T 'bench_batch_format') @($runs, $scene, $avg, $low, $worst, $vram, $temp, $score, $spread))
 }
 
 function Get-GpuInfo {
@@ -987,8 +1125,8 @@ function Get-CurrentReleaseInfo([string]$LauncherRoot) {
             try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
         }
     }
-    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-6' }
-    if (-not $info.Version) { $info.Version = 'Core 6' }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-7' }
+    if (-not $info.Version) { $info.Version = 'Core 7' }
     return $info
 }
 
@@ -1043,15 +1181,23 @@ function Format-Text([string]$Template, [object[]]$Values) {
 function Format-Inv($Value, [int]$Digits = 1) {
     if ($null -eq $Value) { return '' }
     $d = 0.0
-    if (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return [string]$Value }
+    if ($Value -is [byte] -or $Value -is [int16] -or $Value -is [int32] -or $Value -is [int64] -or $Value -is [single] -or $Value -is [double] -or $Value -is [decimal]) {
+        $d = [double]$Value
+    } elseif (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) {
+        if (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::CurrentCulture, [ref]$d)) { return [string]$Value }
+    }
     if ($Digits -le 0) { return ([Math]::Round($d, 0)).ToString('0', [Globalization.CultureInfo]::InvariantCulture) }
     return ([Math]::Round($d, $Digits)).ToString(('0.' + ('0' * $Digits)), [Globalization.CultureInfo]::InvariantCulture)
 }
 
 function Convert-InvDouble($Value) {
     if ($null -eq $Value) { return 0.0 }
+    if ($Value -is [byte] -or $Value -is [int16] -or $Value -is [int32] -or $Value -is [int64] -or $Value -is [single] -or $Value -is [double] -or $Value -is [decimal]) {
+        return [double]$Value
+    }
     $d = 0.0
     if ([double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }
+    if ([double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::CurrentCulture, [ref]$d)) { return $d }
     return 0.0
 }
 
@@ -1210,7 +1356,7 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
         if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
-        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download')) {
+        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch')) {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
@@ -1256,12 +1402,75 @@ function Invoke-SelfTest {
         $loaded = @(Load-BenchResults $script:StateDir)
         if ($loaded.Count -ne 1 -or [double](Get-ObjectProp $loaded[0] 'avg_fps' 0) -ne 100.0) { throw 'benchmark results save/load failed' }
 
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-7') -ne 'update') { throw 'release compare update' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-6') -ne 'current') { throw 'release compare current' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-5') -ne 'newer') { throw 'release compare newer' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-6-hotfix') -ne 'different') { throw 'release compare different' }
+        $sceneA = [pscustomobject]@{ scene = 'city'; date = '2026-01-01T10:00:00'; avg_fps = 100.0; low1_fps = 80.0; min_fps = 60.0; p99_ms = 12.0; vram_peak_mb = 8000.0; temp_peak_c = 70.0; power_peak_w = 200.0 }
+        $sceneB = [pscustomobject]@{ scene = 'driving'; date = '2026-01-01T10:01:00'; avg_fps = 90.0; low1_fps = 75.0; vram_peak_mb = 8100.0; temp_peak_c = 71.0; power_peak_w = 205.0 }
+        $sceneC = [pscustomobject]@{ scene = 'city'; date = '2026-01-01T10:02:00'; avg_fps = 110.0; low1_fps = 85.0; vram_peak_mb = 8200.0; temp_peak_c = 72.0; power_peak_w = 210.0 }
+        $sceneD = [pscustomobject]@{ date = '2026-01-01T10:03:00'; avg_fps = 95.0; low1_fps = 70.0; vram_peak_mb = 7900.0; temp_peak_c = 69.0; power_peak_w = 195.0 }
+        $sceneResults = @($sceneA, $sceneB, $sceneC, $sceneD)
+        if ((Get-BenchSceneKey $sceneA) -ne 'city') { throw 'scene key city' }
+        if ((Get-BenchSceneKey $sceneD) -ne 'unlabeled') { throw 'scene key legacy' }
+        if ((Get-BenchSceneDisplay 'driving') -ne (T 'bench_scene_driving')) { throw 'scene display' }
+        if ((Get-BenchSceneNeighborIndex $sceneResults 0 'city' 1 0) -ne 2) { throw 'scene neighbor forward' }
+        if ((Get-BenchSceneNeighborIndex $sceneResults 2 'city' -1 -1) -ne 0) { throw 'scene neighbor backward' }
+        if ((Get-BenchSceneNeighborIndex $sceneResults 0 'unlabeled' 1 -1) -ne 3) { throw 'scene neighbor legacy' }
+        if ((Get-BenchSceneNeighborIndex $sceneResults 0 'nope' 1 -1) -ne -1) { throw 'scene neighbor none' }
+        if ((Get-BenchSceneNeighborIndex @() 0 'city' 1 -1) -ne -1) { throw 'scene neighbor empty' }
+        $initIdx = Get-BenchInitialIndices $sceneResults
+        if ([int]$initIdx.A -ne 3 -or [int]$initIdx.B -ne 2) { throw 'initial indices fallback' }
+        $initSame = Get-BenchInitialIndices @($sceneA, $sceneB, $sceneC)
+        if ([int]$initSame.A -ne 2 -or [int]$initSame.B -ne 0) { throw 'initial indices same label' }
+        $initDiff = Get-BenchInitialIndices @($sceneA, $sceneB)
+        if ([int]$initDiff.A -ne 1 -or [int]$initDiff.B -ne 0) { throw 'initial indices different label' }
+
+        $script:BenchResults = @($sceneA, $sceneB)
+        $script:BenchIndexA = 0
+        $script:BenchIndexB = 1
+        $cmpDiff = Get-BenchComparisonText
+        $mismatchTemplate = T 'bench_compare_scene_mismatch'
+        $mismatchPrefix = $mismatchTemplate
+        if ($mismatchTemplate.Contains('{')) { $mismatchPrefix = $mismatchTemplate.Substring(0, $mismatchTemplate.IndexOf('{')).Trim() }
+        if (-not $mismatchPrefix) { throw 'comparison mismatch template missing' }
+        if ($cmpDiff -notmatch [regex]::Escape($mismatchPrefix)) { throw 'comparison scene warning missing' }
+        $script:BenchResults = @($sceneA, $sceneC)
+        $script:BenchIndexB = 1
+        $cmpSame = Get-BenchComparisonText
+        if ($cmpSame -match [regex]::Escape($mismatchPrefix)) { throw 'comparison same scene warned' }
+        if ($cmpSame -notmatch [regex]::Escape((T 'bench_compare_header'))) { throw 'comparison header missing' }
+        if ((Format-BenchResultLabel $sceneA 0) -notmatch [regex]::Escape((T 'bench_scene_city'))) { throw 'result label scene missing' }
+
+        $batchRuns = @(
+            [pscustomobject]@{ avg_fps = 100.0; low1_fps = 70.0; vram_peak_mb = 8000.0; temp_peak_c = 70.0; power_peak_w = 200.0 },
+            [pscustomobject]@{ avg_fps = 90.0; low1_fps = 65.0; vram_peak_mb = 8500.0; temp_peak_c = 72.0; power_peak_w = 220.0 },
+            [pscustomobject]@{ avg_fps = 110.0; low1_fps = 75.0; vram_peak_mb = 8200.0; temp_peak_c = 74.0; power_peak_w = 210.0 }
+        )
+        $batch = Get-BenchBatchSummary $batchRuns 'city' 'selftest-batch' 60.0
+        if (-not $batch) { throw 'batch summary not computed' }
+        if ([int](Get-ObjectProp $batch 'runs' 0) -ne 3) { throw 'batch summary runs' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'avg_fps' 0) - 100.0) -gt 0.01) { throw 'batch summary avg fps' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'low1_fps' 0) - 70.0) -gt 0.01) { throw 'batch summary avg low' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'worst_low1_fps' 0) - 65.0) -gt 0.01) { throw 'batch summary worst low' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'vram_peak_mb' 0) - 8500.0) -gt 0.01) { throw 'batch summary vram' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'temp_peak_c' 0) - 74.0) -gt 0.01) { throw 'batch summary temp' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'avg_fps_spread' 0) - 20.0) -gt 0.01) { throw 'batch summary spread' }
+        if ([Math]::Abs([double](Get-ObjectProp $batch 'consistency_score' 0) - 80.0) -gt 0.01) { throw 'batch summary consistency' }
+        $singleBatch = Get-BenchBatchSummary @($batchRuns[0]) 'city' 'one' 60.0
+        if ([Math]::Abs([double](Get-ObjectProp $singleBatch 'consistency_score' 0) - 100.0) -gt 0.01) { throw 'single run consistency' }
+        $batchText = Format-BenchBatchSummary $batch
+        if (($batchText -notmatch '80\.0') -or ($batchText -notmatch [regex]::Escape((T 'bench_scene_city')))) { throw 'batch summary format' }
+        Save-BenchBatch $script:StateDir $batch
+        $savedBatches = @(Load-BenchBatches $script:StateDir)
+        if ($savedBatches.Count -ne 1 -or [int](Get-ObjectProp $savedBatches[0] 'runs' 0) -ne 3) { throw 'batch save/load failed' }
+        Save-BenchResults $script:StateDir @([ordered]@{ id = 'selftest2'; date = (Get-Date).ToString('o'); scene = 'driving'; avg_fps = 90.0; low1_fps = 70.0 })
+        $afterSave = @(Load-BenchResults $script:StateDir)
+        if ($afterSave.Count -ne 1 -or (Get-ObjectProp $afterSave[0] 'id' '') -ne 'selftest2') { throw 'batch-preserving result save failed' }
+        if (@(Load-BenchBatches $script:StateDir).Count -ne 1) { throw 'batch lost after result save' }
+
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-8') -ne 'update') { throw 'release compare update' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-7') -ne 'current') { throw 'release compare current' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-6') -ne 'newer') { throw 'release compare newer' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-7-hotfix') -ne 'different') { throw 'release compare different' }
         $riFallback = Get-CurrentReleaseInfo $tempBase
-        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-6' -or $riFallback.Version -ne 'Core 6') { throw 'release info fallback' }
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-7' -or $riFallback.Version -ne 'Core 7') { throw 'release info fallback' }
         [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-9","version":"Core 9","commit":"deadbeef"}', [Text.Encoding]::UTF8)
         $ri = Get-CurrentReleaseInfo $tempBase
         if ($ri.Tag -ne 'cyberpunk-rdna2-core-9' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
@@ -1273,7 +1482,7 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText($crashLog + '.exit.json', '{"ExitCode": -2005270523, "ExitCodeHex": "0x887A0005"}', [Text.Encoding]::UTF8)
         $crash = Find-LatestCrash $crashLogs
         if (-not $crash.Detected -or -not $crash.Dred) { throw 'crash marker detection failed' }
-        $report = New-CrashReport $crash $script:StateDir 'C:\game' 'Core 6' 'upscaler=fsr' 'RX 6800 XT'
+        $report = New-CrashReport $crash $script:StateDir 'C:\game' 'Core 7' 'upscaler=fsr' 'RX 6800 XT'
         if (-not $report -or -not (Test-Path -LiteralPath $report -PathType Leaf)) { throw 'crash report not created' }
         if (-not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($report, '.json')) -PathType Leaf)) { throw 'crash report json not created' }
         $cleanLogs = Join-Path $tempBase 'logs-clean'
@@ -1291,11 +1500,11 @@ function Invoke-SelfTest {
         $cacheMarker = Join-Path $cacheShaders 'cache-test.bin'
         [IO.File]::WriteAllText($cacheMarker, 'cachedata', [Text.Encoding]::ASCII)
         $recBackupDir = Join-Path $script:StateDir 'recovery\backups'
-        $recBackup = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) $cacheDir $recBackupDir 'Core 6'
+        $recBackup = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) $cacheDir $recBackupDir 'Core 7'
         if (-not (Test-Path -LiteralPath $recBackup.Path -PathType Leaf)) { throw 'recovery backup not created' }
         if ($recBackup.DataFiles -lt 1 -or $recBackup.CacheFiles -lt 1) { throw 'recovery backup empty' }
         $bkInfo = Get-RecoveryBackupInfo $recBackup.Path
-        if (-not $bkInfo -or (Get-ObjectProp $bkInfo 'version' '') -ne 'Core 6') { throw 'recovery backup manifest missing' }
+        if (-not $bkInfo -or (Get-ObjectProp $bkInfo 'version' '') -ne 'Core 7') { throw 'recovery backup manifest missing' }
         [IO.File]::WriteAllText($settings, "[picture]`r`nupscaler = corrupt`r`n", [Text.Encoding]::UTF8)
         Remove-Item -LiteralPath $cacheMarker -Force
         $restoreResult = Restore-RecoveryBackup $recBackup.Path (Get-DataDirectory $script:LocalAppData) $cacheDir
@@ -1312,7 +1521,7 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'scripts\PLAY_AMD.ps1'), 'script-v1', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'launcher\cyberpunk-rdna2-launcher.ps1'), 'launcher-v1', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'theme-v1', [Text.Encoding]::ASCII)
-        $healthyManifest = Save-HealthySnapshot $fakeRoot $script:StateDir 'Core 6'
+        $healthyManifest = Save-HealthySnapshot $fakeRoot $script:StateDir 'Core 7'
         if ((Get-ObjectProp $healthyManifest 'copied' 0) -lt 4) { throw 'healthy snapshot copy count' }
         if (-not (Get-HealthyInfo $script:StateDir)) { throw 'healthy snapshot manifest missing' }
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'victory-amd.exe'), 'exe-broken', [Text.Encoding]::ASCII)
@@ -1388,12 +1597,23 @@ $script:Particles = New-Object System.Collections.Generic.List[object]
 
 $script:BenchDurations = @(30, 60, 90)
 $script:BenchDurationIndex = 1
+$script:BenchSceneIndex = 0
+$script:BenchRunChoices = @(1, 3)
+$script:BenchRunsIndex = 0
 $script:Bench = @{
     Active = $false; Finalized = $false; Csv = ''; StartedAt = $null;
     PeakVramMB = 0.0; VramSumMB = 0.0; VramSamples = 0; VramSource = 'N/A';
-    PeakTempC = 0.0; TempSource = 'N/A'; PeakPowerW = 0.0; PowerSource = 'N/A'; LastSample = $null
+    PeakTempC = 0.0; TempSource = 'N/A'; PeakPowerW = 0.0; PowerSource = 'N/A'; LastSample = $null;
+    Scene = ''; RunIndex = 0; RunTotal = 0; BatchId = ''
 }
+$script:BenchBatch = @{
+    Active = $false; BatchId = ''; Scene = ''; Target = 0; Completed = 0;
+    RunResults = @(); Duration = 0.0; PendingNext = $false; AutoClosing = $false; ClosingTicks = 0
+}
+$script:BenchNextTimer = $null
+$script:BenchCloseTimer = $null
 $script:BenchResults = @()
+$script:BenchBatches = @()
 $script:BenchSelectionInit = $false
 $script:BenchIndexA = 0
 $script:BenchIndexB = 0
@@ -1663,6 +1883,32 @@ $xaml = @'
                   </Border>
                   <Button x:Name="BenchDurNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
                 </Grid>
+                <TextBlock x:Name="BenchSceneLabel" Style="{StaticResource SmallText}" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BenchScenePrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchSceneText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="BenchSceneNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="BenchRunsLabel" Style="{StaticResource SmallText}" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BenchRunsPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchRunsText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="BenchRunsNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
                 <Button x:Name="BenchStartBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,6" Background="#2A0B2A" BorderBrush="#5CE8FF"/>
                 <TextBlock x:Name="BenchProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
                 <TextBlock x:Name="BenchRecTitle" Style="{StaticResource SectionHeader}"/>
@@ -1757,6 +2003,8 @@ $xaml = @'
                   </Border>
                 </UniformGrid>
                 <TextBlock x:Name="BenchDetailText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="BenchBatchTitle" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
+                <TextBlock x:Name="BenchBatchText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
                 <TextBlock x:Name="BenchSensorNote" Style="{StaticResource SmallText}" TextWrapping="Wrap"/>
               </StackPanel>
             </ScrollViewer>
@@ -1930,6 +2178,14 @@ $script:BenchIntro = N 'BenchIntro'
 $script:BenchDurPrevBtn = N 'BenchDurPrevBtn'
 $script:BenchDurText = N 'BenchDurText'
 $script:BenchDurNextBtn = N 'BenchDurNextBtn'
+$script:BenchSceneLabel = N 'BenchSceneLabel'
+$script:BenchScenePrevBtn = N 'BenchScenePrevBtn'
+$script:BenchSceneText = N 'BenchSceneText'
+$script:BenchSceneNextBtn = N 'BenchSceneNextBtn'
+$script:BenchRunsLabel = N 'BenchRunsLabel'
+$script:BenchRunsPrevBtn = N 'BenchRunsPrevBtn'
+$script:BenchRunsText = N 'BenchRunsText'
+$script:BenchRunsNextBtn = N 'BenchRunsNextBtn'
 $script:BenchStartBtn = N 'BenchStartBtn'
 $script:BenchProgressText = N 'BenchProgressText'
 $script:BenchRecTitle = N 'BenchRecTitle'
@@ -1964,6 +2220,8 @@ $script:BenchPowerText = N 'BenchPowerText'
 $script:BenchFramesLabel = N 'BenchFramesLabel'
 $script:BenchFramesText = N 'BenchFramesText'
 $script:BenchDetailText = N 'BenchDetailText'
+$script:BenchBatchTitle = N 'BenchBatchTitle'
+$script:BenchBatchText = N 'BenchBatchText'
 $script:BenchSensorNote = N 'BenchSensorNote'
 $script:RecoveryPanel = N 'RecoveryPanel'
 $script:RecBackupTitle = N 'RecBackupTitle'
@@ -2033,6 +2291,8 @@ Add-TextItem $script:NavRecoveryBtn 'nav_recovery'
 Add-TextItem $script:NavUpdateBtn 'nav_update'
 Add-TextItem $script:BenchTitle 'bench_title'
 Add-TextItem $script:BenchIntro 'bench_intro'
+Add-TextItem $script:BenchSceneLabel 'bench_scene_label'
+Add-TextItem $script:BenchRunsLabel 'bench_runs_label'
 Add-TextItem $script:BenchStartBtn 'bench_start'
 Add-TextItem $script:BenchRecTitle 'bench_rec_title'
 Add-TextItem $script:BenchApplyRecBtn 'bench_apply_rec'
@@ -2048,6 +2308,7 @@ Add-TextItem $script:BenchVramLabel 'bench_metric_vram'
 Add-TextItem $script:BenchTempLabel 'bench_metric_temp'
 Add-TextItem $script:BenchPowerLabel 'bench_metric_power'
 Add-TextItem $script:BenchFramesLabel 'bench_metric_frames'
+Add-TextItem $script:BenchBatchTitle 'bench_batch_title'
 Add-TextItem $script:BenchSensorNote 'bench_sensor_note'
 Add-TextItem $script:RecBackupTitle 'rec_backup_title'
 Add-TextItem $script:RecBackupInfo 'rec_backup_info'
@@ -2103,6 +2364,18 @@ function Update-LanguageUi {
     $script:CloseBtn.Content = T 'close'
     $script:BackupPrevBtn.Content = '<'
     $script:BackupNextBtn.Content = '>'
+    $script:BenchDurPrevBtn.Content = '<'
+    $script:BenchDurNextBtn.Content = '>'
+    $script:BenchScenePrevBtn.Content = '<'
+    $script:BenchSceneNextBtn.Content = '>'
+    $script:BenchRunsPrevBtn.Content = '<'
+    $script:BenchRunsNextBtn.Content = '>'
+    $script:BenchPrevABtn.Content = '<'
+    $script:BenchNextABtn.Content = '>'
+    $script:BenchPrevBBtn.Content = '<'
+    $script:BenchNextBBtn.Content = '>'
+    $script:RecPrevBtn.Content = '<'
+    $script:RecNextBtn.Content = '>'
     foreach ($key in $script:RowLabels.Keys) {
         $def = $script:DefsByKey[$key]
         $row = $script:RowLabels[$key]
@@ -2361,7 +2634,8 @@ function Format-BenchResultLabel($Result, [int]$Index) {
     $date = Format-ShortDate ([string](Get-ObjectProp $Result 'date' ''))
     $avg = Format-BenchValue (Get-ObjectProp $Result 'avg_fps' 0) 1 '' $true
     $low = Format-BenchValue (Get-ObjectProp $Result 'low1_fps' 0) 1 '' $true
-    return (Format-Text (T 'bench_result_line') @(($Index + 1), $date, $avg, $low))
+    $scene = Get-BenchSceneDisplay (Get-BenchSceneKey $Result)
+    return (Format-Text (T 'bench_result_line_scene') @(($Index + 1), $scene, $date, $avg, $low))
 }
 
 function Get-BenchComparisonText {
@@ -2370,6 +2644,11 @@ function Get-BenchComparisonText {
     $a = $script:BenchResults[$script:BenchIndexA]
     $b = $script:BenchResults[$script:BenchIndexB]
     $lines = New-Object System.Collections.Generic.List[string]
+    $sceneA = Get-BenchSceneKey $a
+    $sceneB = Get-BenchSceneKey $b
+    if ($sceneA -ne $sceneB) {
+        $lines.Add((Format-Text (T 'bench_compare_scene_mismatch') @((Get-BenchSceneDisplay $sceneA), (Get-BenchSceneDisplay $sceneB))))
+    }
     $lines.Add((T 'bench_compare_header'))
     $metrics = @(
         @{ Key = 'avg_fps'; Label = 'bench_cmp_avg'; Digits = 1; Unit = ''; AllowZero = $true },
@@ -2445,16 +2724,68 @@ function Update-BenchMetrics($Result) {
     $script:BenchApplyRecBtn.IsEnabled = ($script:Presets.Contains($recommended) -and ((-not $script:Busy) -or [bool]$script:Bench.Finalized))
 }
 
+function Refresh-BenchBatchUi {
+    if (-not $script:BenchBatchText) { return }
+    if ([bool]$script:BenchBatch.Active -and [int]$script:BenchBatch.Target -gt 1) {
+        $script:BenchBatchText.Text = Format-Text (T 'bench_batch_in_progress') @([string]$script:BenchBatch.Completed, [string]$script:BenchBatch.Target, (Get-BenchSceneDisplay ([string]$script:BenchBatch.Scene)))
+        return
+    }
+    $batches = @()
+    try { $batches = @(Load-BenchBatches $script:StateDir) } catch { $batches = @() }
+    $script:BenchBatches = $batches
+    if ($batches.Count -eq 0) { $script:BenchBatchText.Text = T 'bench_batch_none'; return }
+    $script:BenchBatchText.Text = Format-BenchBatchSummary $batches[$batches.Count - 1]
+}
+
+function Move-BenchSelection([string]$Which, [int]$Step) {
+    $count = $script:BenchResults.Count
+    if ($count -eq 0) { return }
+    if ($Which -eq 'A') {
+        $script:BenchIndexA = ($script:BenchIndexA + $Step + $count) % $count
+        $scene = Get-BenchSceneKey $script:BenchResults[$script:BenchIndexA]
+        $neighbor = Get-BenchSceneNeighborIndex $script:BenchResults $script:BenchIndexA $scene $Step $script:BenchIndexA
+        if ($neighbor -ge 0) {
+            $script:BenchIndexB = $neighbor
+        } elseif ($script:BenchIndexB -eq $script:BenchIndexA -and $count -gt 1) {
+            $script:BenchIndexB = ($script:BenchIndexA + $Step + $count) % $count
+        }
+    } else {
+        $sceneA = Get-BenchSceneKey $script:BenchResults[$script:BenchIndexA]
+        $neighbor = Get-BenchSceneNeighborIndex $script:BenchResults $script:BenchIndexB $sceneA $Step $script:BenchIndexA
+        if ($neighbor -ge 0) {
+            $script:BenchIndexB = $neighbor
+        } elseif ($count -gt 1) {
+            $idx = $script:BenchIndexB
+            $tries = 0
+            while ($tries -lt $count) {
+                $idx = ($idx + $Step + $count) % $count
+                $tries++
+                if ($idx -ne $script:BenchIndexA) { break }
+            }
+            $script:BenchIndexB = $idx
+        }
+    }
+    Refresh-BenchmarkUi
+}
+
 function Refresh-BenchmarkUi {
     if ($script:BenchDurations.Count -eq 0) { $script:BenchDurations = @(30, 60, 90) }
     $script:BenchDurationIndex = [Math]::Max(0, [Math]::Min($script:BenchDurations.Count - 1, $script:BenchDurationIndex))
     $script:BenchDurText.Text = Format-Text (T 'bench_dur_value') @($script:BenchDurations[$script:BenchDurationIndex])
+    if ($script:BenchScenes.Count -eq 0) { $script:BenchScenes = @('city', 'driving', 'interior') }
+    $script:BenchSceneIndex = [Math]::Max(0, [Math]::Min($script:BenchScenes.Count - 1, $script:BenchSceneIndex))
+    $script:BenchSceneText.Text = Get-BenchSceneDisplay ([string]$script:BenchScenes[$script:BenchSceneIndex])
+    if ($script:BenchRunChoices.Count -eq 0) { $script:BenchRunChoices = @(1, 3) }
+    $script:BenchRunsIndex = [Math]::Max(0, [Math]::Min($script:BenchRunChoices.Count - 1, $script:BenchRunsIndex))
+    if ([int]$script:BenchRunChoices[$script:BenchRunsIndex] -gt 1) { $script:BenchRunsText.Text = T 'bench_runs_multi' }
+    else { $script:BenchRunsText.Text = T 'bench_runs_single' }
     $script:BenchProgressText.Text = Format-Text (T ([string]$script:BenchProgress.Key)) $script:BenchProgress.Args
     $script:BenchResults = @()
     try { $script:BenchResults = @(Load-BenchResults $script:StateDir) } catch { $script:BenchResults = @() }
     if (-not $script:BenchSelectionInit -and $script:BenchResults.Count -gt 0) {
-        $script:BenchIndexA = $script:BenchResults.Count - 1
-        if ($script:BenchResults.Count -ge 2) { $script:BenchIndexB = $script:BenchResults.Count - 2 } else { $script:BenchIndexB = $script:BenchIndexA }
+        $init = Get-BenchInitialIndices $script:BenchResults
+        $script:BenchIndexA = [int]$init.A
+        $script:BenchIndexB = [int]$init.B
         $script:BenchSelectionInit = $true
     }
     if ($script:BenchResults.Count -eq 0) {
@@ -2465,6 +2796,7 @@ function Refresh-BenchmarkUi {
         $script:BenchSelBText.Text = T 'bench_none'
         $script:BenchCompareText.Text = T 'bench_compare_same'
         Update-BenchMetrics $null
+        Refresh-BenchBatchUi
         return
     }
     $script:BenchIndexA = [Math]::Max(0, [Math]::Min($script:BenchResults.Count - 1, $script:BenchIndexA))
@@ -2474,6 +2806,44 @@ function Refresh-BenchmarkUi {
     $script:BenchSelBText.Text = Format-BenchResultLabel $script:BenchResults[$script:BenchIndexB] $script:BenchIndexB
     $script:BenchCompareText.Text = Get-BenchComparisonText
     Update-BenchMetrics $script:BenchResults[$script:BenchIndexA]
+    Refresh-BenchBatchUi
+}
+
+function Start-BenchmarkRun([string]$Scene, [int]$RunIndex, [int]$RunTotal, [string]$BatchId) {
+    $benchDir = Get-BenchmarkDir $script:StateDir
+    New-Item -ItemType Directory -Force -Path $benchDir | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $csv = Join-Path $benchDir ('bench-' + $stamp + '.frames.csv')
+    if (Test-Path -LiteralPath $csv -PathType Leaf) { Remove-Item -LiteralPath $csv -Force }
+    $script:Bench = @{
+        Active = $true; Finalized = $false; Csv = $csv; StartedAt = (Get-Date);
+        PeakVramMB = 0.0; VramSumMB = 0.0; VramSamples = 0; VramSource = 'N/A';
+        PeakTempC = 0.0; TempSource = 'N/A'; PeakPowerW = 0.0; PowerSource = 'N/A'; LastSample = $null;
+        Scene = $Scene; RunIndex = $RunIndex; RunTotal = $RunTotal; BatchId = $BatchId
+    }
+    $oldEnv = [Environment]::GetEnvironmentVariable('BOGDY_FRAME_CSV', 'Process')
+    [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $csv, 'Process')
+    $started = $false
+    try { $started = Start-ToolProcess 'benchmark' }
+    finally {
+        if ($null -eq $oldEnv) { [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $null, 'Process') }
+        else { [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $oldEnv, 'Process') }
+    }
+    if (-not $started) {
+        $script:Bench.Active = $false
+        return $false
+    }
+    if ($RunTotal -gt 1) {
+        Set-BenchProgress 'bench_status_waiting_world_multi' @([string]$RunIndex, [string]$RunTotal)
+        Add-Log (Format-Text (T 'bench_log_started_multi') @([string]$RunIndex, [string]$RunTotal, $csv))
+    } else {
+        Set-BenchProgress 'bench_status_waiting_world'
+        Add-Log (Format-Text (T 'bench_log_started') @($csv))
+    }
+    if ($script:BenchTimer) { $script:BenchTimer.Start() }
+    Set-Status (T 'status_benchmark_started')
+    Refresh-BenchBatchUi
+    return $true
 }
 
 function Start-Benchmark {
@@ -2489,33 +2859,86 @@ function Start-Benchmark {
         Add-Log (T 'status_game_running')
         return
     }
-    $benchDir = Get-BenchmarkDir $script:StateDir
-    New-Item -ItemType Directory -Force -Path $benchDir | Out-Null
-    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-    $csv = Join-Path $benchDir ('bench-' + $stamp + '.frames.csv')
-    if (Test-Path -LiteralPath $csv -PathType Leaf) { Remove-Item -LiteralPath $csv -Force }
-    $script:Bench = @{
-        Active = $true; Finalized = $false; Csv = $csv; StartedAt = (Get-Date);
-        PeakVramMB = 0.0; VramSumMB = 0.0; VramSamples = 0; VramSource = 'N/A';
-        PeakTempC = 0.0; TempSource = 'N/A'; PeakPowerW = 0.0; PowerSource = 'N/A'; LastSample = $null
+    $scene = [string]$script:BenchScenes[$script:BenchSceneIndex]
+    $runs = [int]$script:BenchRunChoices[$script:BenchRunsIndex]
+    if ($runs -lt 1) { $runs = 1 }
+    if ($runs -gt 1) {
+        $script:BenchBatch = @{
+            Active = $true; BatchId = (Get-Date -Format 'yyyyMMdd-HHmmss-fff'); Scene = $scene; Target = $runs; Completed = 0;
+            RunResults = @(); Duration = [double]$script:BenchDurations[$script:BenchDurationIndex];
+            PendingNext = $false; AutoClosing = $false; ClosingTicks = 0
+        }
+    } else {
+        $script:BenchBatch = @{
+            Active = $false; BatchId = ''; Scene = ''; Target = 0; Completed = 0;
+            RunResults = @(); Duration = 0.0; PendingNext = $false; AutoClosing = $false; ClosingTicks = 0
+        }
     }
-    $oldEnv = [Environment]::GetEnvironmentVariable('BOGDY_FRAME_CSV', 'Process')
-    [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $csv, 'Process')
-    $started = $false
-    try { $started = Start-ToolProcess 'benchmark' }
-    finally {
-        if ($null -eq $oldEnv) { [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $null, 'Process') }
-        else { [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $oldEnv, 'Process') }
-    }
-    if (-not $started) {
-        $script:Bench.Active = $false
+    $ok = $false
+    try { $ok = Start-BenchmarkRun $scene 1 $runs ([string]$script:BenchBatch.BatchId) } catch { $ok = $false }
+    if (-not $ok) {
+        $script:BenchBatch.Active = $false
+        $script:BenchBatch.PendingNext = $false
+        $script:BenchBatch.AutoClosing = $false
+        $script:BenchBatch.RunResults = @()
         Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_start'))
+        Refresh-BenchBatchUi
+    }
+}
+
+function Close-BenchGameForNextRun {
+    $procs = @(Get-Process -Name 'victory-amd', 'game_scarlett_master' -ErrorAction SilentlyContinue)
+    if ($procs.Count -eq 0) { return }
+    foreach ($p in $procs) {
+        try { if ($p.MainWindowHandle -ne [IntPtr]::Zero) { $null = $p.CloseMainWindow() } } catch { }
+    }
+    $script:BenchBatch.AutoClosing = $true
+    $script:BenchBatch.ClosingTicks = 0
+    if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Start() }
+}
+
+function Update-BenchCloseTimer {
+    if (-not [bool]$script:BenchBatch.Active -or -not [bool]$script:BenchBatch.PendingNext) {
+        if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
         return
     }
-    Set-BenchProgress 'bench_status_waiting_world'
-    if ($script:BenchTimer) { $script:BenchTimer.Start() }
-    Add-Log (Format-Text (T 'bench_log_started') @($csv))
-    Set-Status (T 'status_benchmark_started')
+    $script:BenchBatch.ClosingTicks = [int]$script:BenchBatch.ClosingTicks + 1
+    $procs = @(Get-Process -Name 'victory-amd', 'game_scarlett_master' -ErrorAction SilentlyContinue)
+    if ($procs.Count -eq 0) {
+        if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
+        return
+    }
+    if ([int]$script:BenchBatch.ClosingTicks -ge 5) {
+        foreach ($p in $procs) { try { $p.Kill() } catch { } }
+        if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
+    }
+}
+
+function Start-BenchNextRunFromBatch {
+    if ($script:BenchNextTimer) { $script:BenchNextTimer.Stop() }
+    if (-not [bool]$script:BenchBatch.Active -or -not [bool]$script:BenchBatch.PendingNext) { return }
+    $script:BenchBatch.PendingNext = $false
+    $script:BenchBatch.AutoClosing = $false
+    $script:BenchBatch.ClosingTicks = 0
+    $target = [int]$script:BenchBatch.Target
+    $runIndex = [int]$script:BenchBatch.Completed + 1
+    $scene = [string]$script:BenchBatch.Scene
+    $batchId = [string]$script:BenchBatch.BatchId
+    $ok = $false
+    try { $ok = Start-BenchmarkRun $scene $runIndex $target $batchId } catch { $ok = $false }
+    if (-not $ok) {
+        $script:BenchBatch.Active = $false
+        $script:BenchBatch.PendingNext = $false
+        $script:BenchBatch.AutoClosing = $false
+        $script:BenchBatch.RunResults = @()
+        Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_start'))
+        Refresh-BenchmarkUi
+        Set-Busy $false
+        if ($script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
+            $script:Window.WindowState = [System.Windows.WindowState]::Normal
+            $script:Window.Activate() | Out-Null
+        }
+    }
 }
 
 function Update-BenchmarkTimer {
@@ -2555,7 +2978,8 @@ function Update-BenchmarkTimer {
     try { $rows = @(Read-FrameCsv ([string]$script:Bench.Csv)) } catch { $rows = @() }
     $worldRows = @($rows | Where-Object { $_.InWorld })
     if ($worldRows.Count -eq 0) {
-        Set-BenchProgress 'bench_status_waiting_world'
+        if ([int]$script:Bench.RunTotal -gt 1) { Set-BenchProgress 'bench_status_waiting_world_multi' @([string]$script:Bench.RunIndex, [string]$script:Bench.RunTotal) }
+        else { Set-BenchProgress 'bench_status_waiting_world' }
         return
     }
     $startUs = [double]$worldRows[0].TUs
@@ -2566,7 +2990,11 @@ function Update-BenchmarkTimer {
         Complete-Benchmark $null
         return
     }
-    Set-BenchProgress 'bench_status_running' @((Format-Inv $elapsed 1), [string]$duration)
+    if ([int]$script:Bench.RunTotal -gt 1) {
+        Set-BenchProgress 'bench_status_running_multi' @([string]$script:Bench.RunIndex, [string]$script:Bench.RunTotal, (Format-Inv $elapsed 1), [string]$duration)
+    } else {
+        Set-BenchProgress 'bench_status_running' @((Format-Inv $elapsed 1), [string]$duration)
+    }
 }
 
 function Complete-Benchmark([object]$ExitCode = $null) {
@@ -2579,6 +3007,11 @@ function Complete-Benchmark([object]$ExitCode = $null) {
     if ($script:BenchTimer) { $script:BenchTimer.Stop() }
     $duration = [double]$script:BenchDurations[$script:BenchDurationIndex]
     $csv = [string]$script:Bench.Csv
+    $runTotal = [int]$script:Bench.RunTotal
+    $runIndex = [int]$script:Bench.RunIndex
+    if ($runTotal -le 0) { $runTotal = 1; $runIndex = 1 }
+    $sceneKey = [string]$script:Bench.Scene
+    if ($script:BenchScenes -notcontains $sceneKey) { $sceneKey = [string]$script:BenchScenes[$script:BenchSceneIndex] }
     $allRows = @()
     try { $allRows = @(Read-FrameCsv $csv) } catch { $allRows = @() }
     $worldRows = @($allRows | Where-Object { $_.InWorld })
@@ -2587,12 +3020,24 @@ function Complete-Benchmark([object]$ExitCode = $null) {
         try { $stats = Get-CsvBenchmarkStats $csv $duration $true } catch { $stats = $null }
     }
     if (-not $stats) {
-        if ($allRows.Count -eq 0) { Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_no_frames')) }
-        elseif ($worldRows.Count -eq 0) { Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_no_world')) }
-        else { Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_too_short')) }
+        if ($allRows.Count -eq 0) { $reason = T 'bench_incomplete_no_frames' }
+        elseif ($worldRows.Count -eq 0) { $reason = T 'bench_incomplete_no_world' }
+        else { $reason = T 'bench_incomplete_too_short' }
+        if ($runTotal -gt 1) {
+            Set-BenchProgress 'bench_status_incomplete_multi' @([string]$runIndex, [string]$runTotal, $reason)
+            $script:BenchBatch.Active = $false
+            $script:BenchBatch.PendingNext = $false
+            $script:BenchBatch.AutoClosing = $false
+            $script:BenchBatch.RunResults = @()
+            if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
+            if ($script:BenchNextTimer) { $script:BenchNextTimer.Stop() }
+        } else {
+            Set-BenchProgress 'bench_status_incomplete' @($reason)
+        }
         $msg = $script:BenchProgressText.Text
         Add-Log $msg
         Set-Status $msg
+        Refresh-BenchBatchUi
         if ($script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
             $script:Window.WindowState = [System.Windows.WindowState]::Normal
             $script:Window.Activate() | Out-Null
@@ -2617,7 +3062,8 @@ function Complete-Benchmark([object]$ExitCode = $null) {
         power_peak_w = [Math]::Round([double]$script:Bench.PeakPowerW, 1); power_source = [string]$script:Bench.PowerSource;
         gpu_name = [string]$gpu.Name; gpu_driver = [string]$gpu.Driver; gpu_memory_mb = [int]$gpu.MemoryMB;
         preset_current = $pc; preset_recommended = [string]$rec.Preset; reason_key = [string]$rec.ReasonKey;
-        settings = (Get-CurrentSettingsSummary); csv = [IO.Path]::GetFileName($csv); exit_code = $ExitCode
+        settings = (Get-CurrentSettingsSummary); csv = [IO.Path]::GetFileName($csv); exit_code = $ExitCode;
+        scene = $sceneKey; batch_id = [string]$script:Bench.BatchId; run_index = $runIndex; run_total = $runTotal
     }
     $existing = @()
     try { $existing = @(Load-BenchResults $script:StateDir) } catch { $existing = @() }
@@ -2630,18 +3076,65 @@ function Complete-Benchmark([object]$ExitCode = $null) {
         Save-BenchResults $script:StateDir $array
         $script:BenchSelectionInit = $true
         $script:BenchResults = @(Load-BenchResults $script:StateDir)
-        $script:BenchIndexA = $script:BenchResults.Count - 1
-        if ($script:BenchResults.Count -ge 2) { $script:BenchIndexB = $script:BenchResults.Count - 2 } else { $script:BenchIndexB = $script:BenchIndexA }
+        $init = Get-BenchInitialIndices $script:BenchResults
+        $script:BenchIndexA = [int]$init.A
+        $script:BenchIndexB = [int]$init.B
         $avgText = Format-Inv $stats.AvgFps 1
         $lowText = Format-Inv $stats.Low1Fps 1
-        Set-BenchProgress 'bench_status_done' @($avgText, $lowText)
-        Add-Log (Format-Text (T 'bench_log_saved') @([string]$rec.Preset, $avgText, $lowText))
+        $savedNewest = $null
+        if ($script:BenchResults.Count -gt 0) { $savedNewest = $script:BenchResults[$script:BenchResults.Count - 1] }
+        if ($runTotal -gt 1 -and [bool]$script:BenchBatch.Active) {
+            $runList = New-Object System.Collections.Generic.List[object]
+            foreach ($rr in @($script:BenchBatch.RunResults)) { $runList.Add($rr) }
+            if ($savedNewest) { $runList.Add($savedNewest) }
+            $script:BenchBatch.RunResults = $runList.ToArray()
+            $script:BenchBatch.Completed = [int]$script:BenchBatch.Completed + 1
+            $done = [int]$script:BenchBatch.Completed
+            $target = [int]$script:BenchBatch.Target
+            if ($done -lt $target) {
+                $script:BenchBatch.PendingNext = $true
+                $script:BenchBatch.AutoClosing = $true
+                Set-BenchProgress 'bench_status_run_done_multi' @([string]$done, [string]$target, $avgText, $lowText)
+                Add-Log (Format-Text (T 'bench_log_saved_multi') @([string]$done, [string]$target, [string]$rec.Preset, $avgText, $lowText))
+                Refresh-BenchmarkUi
+                Set-Status $script:BenchProgressText.Text
+                if ($script:ActiveProcess) { Close-BenchGameForNextRun }
+                return
+            }
+            $summary = Get-BenchBatchSummary $script:BenchBatch.RunResults $sceneKey ([string]$script:BenchBatch.BatchId) $duration
+            if ($summary) {
+                try { Save-BenchBatch $script:StateDir $summary } catch { Add-Log (Format-Text (T 'status_error') @($_.Exception.Message)) }
+            }
+            $summaryAvg = Format-Inv (Get-ObjectProp $summary 'avg_fps' 0) 1
+            $summaryLow = Format-Inv (Get-ObjectProp $summary 'low1_fps' 0) 1
+            $summaryWorst = Format-Inv (Get-ObjectProp $summary 'worst_low1_fps' 0) 1
+            $summaryScore = Format-Inv (Get-ObjectProp $summary 'consistency_score' 0) 1
+            Set-BenchProgress 'bench_status_batch_done' @([string]$target, $summaryAvg, $summaryLow, $summaryWorst, $summaryScore)
+            Add-Log (Format-Text (T 'bench_log_batch_saved') @([string]$target, (Get-BenchSceneDisplay $sceneKey), $summaryAvg, $summaryLow, $summaryWorst, $summaryScore))
+            $script:BenchBatch.Active = $false
+            $script:BenchBatch.PendingNext = $false
+            $script:BenchBatch.AutoClosing = $false
+            $script:BenchBatch.RunResults = @()
+            if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
+        } else {
+            Set-BenchProgress 'bench_status_done' @($avgText, $lowText)
+            Add-Log (Format-Text (T 'bench_log_saved') @([string]$rec.Preset, $avgText, $lowText))
+        }
         Refresh-BenchmarkUi
-        Set-Status (Format-Text (T 'bench_status_done') @($avgText, $lowText))
+        Set-Status $script:BenchProgressText.Text
     } catch {
+        if ([bool]$script:BenchBatch.Active) {
+            $script:BenchBatch.Active = $false
+            $script:BenchBatch.PendingNext = $false
+            $script:BenchBatch.AutoClosing = $false
+            $script:BenchBatch.RunResults = @()
+            if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
+            if ($script:BenchNextTimer) { $script:BenchNextTimer.Stop() }
+        }
         Set-BenchProgress 'bench_status_incomplete' @($_.Exception.Message)
         Add-Log $script:BenchProgressText.Text
         Set-Status $script:BenchProgressText.Text
+        Refresh-BenchBatchUi
     }
     if ($script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
         $script:Window.WindowState = [System.Windows.WindowState]::Normal
@@ -3141,7 +3634,8 @@ function Set-Busy([bool]$Busy) {
     $script:Busy = $Busy
     foreach ($ctrl in @($script:ApplyBtn, $script:PrepareBtn, $script:RunBtn, $script:BackupBtn, $script:RestoreBtn, $script:DetectBtn, $script:BrowseBtn,
         $script:PresetSeriesSBtn, $script:PresetPS5Btn, $script:PresetPS5ProBtn, $script:BackupPrevBtn, $script:BackupNextBtn,
-        $script:BenchStartBtn, $script:BenchDurPrevBtn, $script:BenchDurNextBtn, $script:BenchPrevABtn, $script:BenchNextABtn, $script:BenchPrevBBtn, $script:BenchNextBBtn,
+        $script:BenchStartBtn, $script:BenchDurPrevBtn, $script:BenchDurNextBtn, $script:BenchScenePrevBtn, $script:BenchSceneNextBtn,
+        $script:BenchRunsPrevBtn, $script:BenchRunsNextBtn, $script:BenchPrevABtn, $script:BenchNextABtn, $script:BenchPrevBBtn, $script:BenchNextBBtn,
         $script:RecCreateBtn, $script:RecRestoreBtn, $script:RecPrevBtn, $script:RecNextBtn, $script:RecScanBtn, $script:RecSaveHealthyBtn, $script:RecRollbackBtn)) {
         $ctrl.IsEnabled = -not $Busy
     }
@@ -3253,6 +3747,7 @@ function Update-ProcessWatch {
     if ($errTxt) { Add-Log $errTxt }
     $mode = $script:ActiveMode
     $startedAt = $script:ActiveStartedAt
+    $wasAutoClosing = ($mode -eq 'benchmark' -and [bool]$script:BenchBatch.AutoClosing)
     $script:ActiveProcess = $null
     $script:ActiveMode = ''
     $script:ActiveStartedAt = $null
@@ -3263,15 +3758,26 @@ function Update-ProcessWatch {
     }
     if ($mode -eq 'prepare') { Set-Status ((T 'status_prepare_done') -f $code) }
     elseif ($mode -eq 'run') { Set-Status ((T 'status_run_done') -f $code) }
+    $keepBusy = ($mode -eq 'benchmark' -and [bool]$script:BenchBatch.Active -and [bool]$script:BenchBatch.PendingNext)
     if ($mode -eq 'run' -or $mode -eq 'benchmark') {
         $since = if ($startedAt) { $startedAt.AddSeconds(-1) } else { (Get-Date).AddMinutes(-10) }
+        $scanExit = $code
+        if ($wasAutoClosing) { $scanExit = $null }
         $found = $null
-        try { $found = Scan-CrashUi $since $code $true } catch { }
+        try { $found = Scan-CrashUi $since $scanExit $true } catch { }
         if ($found) {
             Set-Status (Format-Text (T 'status_crash_report') @([string]$script:LastReport))
         } elseif ($mode -eq 'benchmark') {
             if ($script:BenchProgressText.Text) { Set-Status $script:BenchProgressText.Text }
             else { Set-Status ((T 'status_run_done') -f $code) }
+        }
+        if ($keepBusy) {
+            if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() }
+            if ($script:BenchNextTimer) { $script:BenchNextTimer.Start() }
+            if (-not $found) {
+                if ($script:BenchProgressText.Text) { Set-Status $script:BenchProgressText.Text }
+            }
+            return
         }
     }
     Set-Busy $false
@@ -3322,6 +3828,12 @@ function Initialize-Ui {
     $script:BenchTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:BenchTimer.Interval = [TimeSpan]::FromMilliseconds(1000)
     $script:BenchTimer.Add_Tick({ Update-BenchmarkTimer })
+    $script:BenchCloseTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:BenchCloseTimer.Interval = [TimeSpan]::FromMilliseconds(1000)
+    $script:BenchCloseTimer.Add_Tick({ Update-BenchCloseTimer })
+    $script:BenchNextTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:BenchNextTimer.Interval = [TimeSpan]::FromMilliseconds(2000)
+    $script:BenchNextTimer.Add_Tick({ Start-BenchNextRunFromBatch })
     $script:UpdTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:UpdTimer.Interval = [TimeSpan]::FromMilliseconds(600)
     $script:UpdTimer.Add_Tick({ Update-UpdateDownload })
@@ -3407,6 +3919,22 @@ function Initialize-Ui {
         $script:BenchDurationIndex = ($script:BenchDurationIndex + 1) % $script:BenchDurations.Count
         Refresh-BenchmarkUi
     })
+    $script:BenchScenePrevBtn.Add_Click({
+        $script:BenchSceneIndex = ($script:BenchSceneIndex - 1 + $script:BenchScenes.Count) % $script:BenchScenes.Count
+        Refresh-BenchmarkUi
+    })
+    $script:BenchSceneNextBtn.Add_Click({
+        $script:BenchSceneIndex = ($script:BenchSceneIndex + 1) % $script:BenchScenes.Count
+        Refresh-BenchmarkUi
+    })
+    $script:BenchRunsPrevBtn.Add_Click({
+        $script:BenchRunsIndex = ($script:BenchRunsIndex - 1 + $script:BenchRunChoices.Count) % $script:BenchRunChoices.Count
+        Refresh-BenchmarkUi
+    })
+    $script:BenchRunsNextBtn.Add_Click({
+        $script:BenchRunsIndex = ($script:BenchRunsIndex + 1) % $script:BenchRunChoices.Count
+        Refresh-BenchmarkUi
+    })
     $script:BenchStartBtn.Add_Click({ Start-Benchmark })
     $script:BenchApplyRecBtn.Add_Click({
         if ($script:Busy -and -not [bool]$script:Bench.Finalized) { return }
@@ -3416,30 +3944,10 @@ function Initialize-Ui {
         Refresh-BenchmarkUi
         Set-Status (Format-Text (T 'bench_status_applied') @((T $script:Presets[$preset].LabelKey)))
     })
-    $script:BenchPrevABtn.Add_Click({
-        if ($script:BenchResults.Count -gt 0) {
-            $script:BenchIndexA = ($script:BenchIndexA - 1 + $script:BenchResults.Count) % $script:BenchResults.Count
-            Refresh-BenchmarkUi
-        }
-    })
-    $script:BenchNextABtn.Add_Click({
-        if ($script:BenchResults.Count -gt 0) {
-            $script:BenchIndexA = ($script:BenchIndexA + 1) % $script:BenchResults.Count
-            Refresh-BenchmarkUi
-        }
-    })
-    $script:BenchPrevBBtn.Add_Click({
-        if ($script:BenchResults.Count -gt 0) {
-            $script:BenchIndexB = ($script:BenchIndexB - 1 + $script:BenchResults.Count) % $script:BenchResults.Count
-            Refresh-BenchmarkUi
-        }
-    })
-    $script:BenchNextBBtn.Add_Click({
-        if ($script:BenchResults.Count -gt 0) {
-            $script:BenchIndexB = ($script:BenchIndexB + 1) % $script:BenchResults.Count
-            Refresh-BenchmarkUi
-        }
-    })
+    $script:BenchPrevABtn.Add_Click({ Move-BenchSelection 'A' -1 })
+    $script:BenchNextABtn.Add_Click({ Move-BenchSelection 'A' 1 })
+    $script:BenchPrevBBtn.Add_Click({ Move-BenchSelection 'B' -1 })
+    $script:BenchNextBBtn.Add_Click({ Move-BenchSelection 'B' 1 })
     $script:RecPrevBtn.Add_Click({
         if ($script:RecBackups.Count -gt 0) {
             $script:RecIndex = ($script:RecIndex - 1 + $script:RecBackups.Count) % $script:RecBackups.Count
@@ -3480,6 +3988,8 @@ function Initialize-Ui {
         try { if ($script:AnimTimer) { $script:AnimTimer.Stop() } } catch { }
         try { if ($script:ProcTimer) { $script:ProcTimer.Stop() } } catch { }
         try { if ($script:BenchTimer) { $script:BenchTimer.Stop() } } catch { }
+        try { if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() } } catch { }
+        try { if ($script:BenchNextTimer) { $script:BenchNextTimer.Stop() } } catch { }
         try { if ($script:UpdTimer) { $script:UpdTimer.Stop() } } catch { }
         try {
             if ($script:UpdJob) {

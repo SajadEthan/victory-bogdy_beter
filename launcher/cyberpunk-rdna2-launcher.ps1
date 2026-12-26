@@ -1,6 +1,7 @@
 param(
     [switch]$SelfTest,
-    [string]$Root = ''
+    [string]$Root = '',
+    [switch]$Maintenance
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -2170,6 +2171,51 @@ if ($SelfTest) {
     }
 }
 
+if ($Maintenance) {
+    try {
+        $script:BuildRoot = Resolve-LauncherRoot $Root
+        Update-StatePaths
+        $script:Config = Read-LauncherConfig
+        $script:SettingsPath = Resolve-SettingsPath $script:LocalAppData
+        $script:GameDir = [string]$script:Config.gameDir
+        try { Append-LauncherLog 'maintenance: begin' } catch { }
+        if (-not (Get-HealthyInfo $script:StateDir) -and (Test-Path -LiteralPath (Join-Path $script:BuildRoot 'victory-amd.exe') -PathType Leaf)) {
+            try {
+                $snap = Save-HealthySnapshot $script:BuildRoot $script:StateDir $script:VersionLabel
+                Append-LauncherLog ('maintenance: healthy snapshot copied=' + [string](Get-ObjectProp $snap 'copied' 0))
+            } catch {
+                Append-LauncherLog ('maintenance: healthy snapshot failed: ' + $_.Exception.Message)
+            }
+        }
+        try {
+            $crash = Invoke-CrashScan ([datetime]::MinValue) $null
+            if ($crash) { Append-LauncherLog ('maintenance: crash report saved ' + [string]$crash.Report) }
+        } catch {
+            Append-LauncherLog ('maintenance: crash scan failed: ' + $_.Exception.Message)
+        }
+        try {
+            $backupDir = Join-Path $script:StateDir 'recovery\backups'
+            $intervalDays = Get-AutoBackupIntervalDays
+            $state = Get-AutoBackupState $backupDir
+            if (Test-AutoBackupDue $state.LastTime $intervalDays (Get-Date)) {
+                $res = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) (Get-CacheDirectory $script:LocalAppData) $backupDir $script:VersionLabel -Auto
+                $removed = Remove-OldAutoBackups $backupDir 5
+                Append-LauncherLog ('maintenance: automatic backup created ' + [IO.Path]::GetFileName([string]$res.Path))
+                if ($removed -gt 0) { Append-LauncherLog ('maintenance: removed old automatic backups ' + [string]$removed) }
+            } else {
+                Append-LauncherLog 'maintenance: automatic backup not due'
+            }
+        } catch {
+            Append-LauncherLog ('maintenance: auto backup failed: ' + $_.Exception.Message)
+        }
+        Append-LauncherLog 'maintenance: done'
+        exit 0
+    } catch {
+        try { Append-LauncherLog ('maintenance: error ' + $_.Exception.Message) } catch { }
+        exit 1
+    }
+}
+
 # Any startup error outside the final Initialize-Ui try/catch (for example a WPF
 # XAML parse error) must be logged and shown instead of failing silently in the
 # hidden PowerShell process started by the .exe stub.
@@ -2263,6 +2309,7 @@ $script:UpdStatus = @{ Key = ''; Args = @() }
 $script:UpdJob = $null
 $script:UpdTimer = $null
 $script:StartupTimer = $null
+$script:MaintenanceProc = $null
 $script:UpdDest = ''
 $script:UpdActiveDest = ''
 $script:UpdDownloadKind = 'package'
@@ -4622,7 +4669,9 @@ function Update-ProcessWatch {
     }
     Set-Busy $false
     if ($mode -eq 'run') {
-        try { $null = Invoke-AutoBackup } catch { }
+        if (Start-BackgroundMaintenance) {
+            try { Append-LauncherLog 'maintenance started after game exit' } catch { }
+        }
     }
     if (($mode -eq 'run' -or $mode -eq 'benchmark') -and $script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
         $script:Window.WindowState = [System.Windows.WindowState]::Normal
@@ -4638,6 +4687,29 @@ function Update-Language([string]$Code) {
     Refresh-GamePath
     Refresh-Backups
     Set-Status (T 'status_ready')
+}
+
+function Start-BackgroundMaintenance {
+    if ($script:MaintenanceProc) {
+        try {
+            if (-not $script:MaintenanceProc.HasExited) { return $false }
+        } catch { }
+        $script:MaintenanceProc = $null
+    }
+    try {
+        $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        if (-not (Test-Path -LiteralPath $psExe -PathType Leaf)) { $psExe = 'powershell.exe' }
+        $ps1 = Join-Path $PSScriptRoot 'cyberpunk-rdna2-launcher.ps1'
+        if (-not (Test-Path -LiteralPath $ps1 -PathType Leaf)) { return $false }
+        $rootArg = [string]$script:BuildRoot
+        if ($rootArg.EndsWith('\')) { $rootArg = $rootArg + '\' }
+        $argLine = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $ps1 + '" -Root "' + $rootArg + '" -Maintenance'
+        $script:MaintenanceProc = Start-Process -FilePath $psExe -ArgumentList $argLine -WorkingDirectory $script:BuildRoot -WindowStyle Hidden -PassThru
+        return $true
+    } catch {
+        try { Append-LauncherLog ('WARN maintenance start: ' + $_.Exception.Message) } catch { }
+        return $false
+    }
 }
 
 function Initialize-Ui {
@@ -4874,26 +4946,28 @@ function Initialize-Ui {
             $script:Window.Activate() | Out-Null
             Append-LauncherLog 'startup: window-ready'
             $script:StartupTimer = New-Object System.Windows.Threading.DispatcherTimer
-            $script:StartupTimer.Interval = [TimeSpan]::FromMilliseconds(700)
+            $script:StartupTimer.Interval = [TimeSpan]::FromMilliseconds(800)
             $script:StartupTimer.Add_Tick({
-                try { $script:StartupTimer.Stop() } catch { }
-                try { Append-LauncherLog 'startup: background-tasks' } catch { }
-                if (-not (Get-HealthyInfo $script:StateDir) -and (Test-Path -LiteralPath (Join-Path $script:BuildRoot 'victory-amd.exe') -PathType Leaf)) {
-                    try {
-                        $null = Save-HealthySnapshot $script:BuildRoot $script:StateDir $script:VersionLabel
-                        Add-Log (T 'log_healthy_auto')
-                    } catch {
-                        try { Append-LauncherLog ('WARN healthy snapshot: ' + $_.Exception.Message) } catch { }
+                try {
+                    if (-not $script:MaintenanceProc) {
+                        Append-LauncherLog 'startup: background-tasks-started'
+                        if (Start-BackgroundMaintenance) { return }
+                        try { $script:StartupTimer.Stop() } catch { }
+                        Append-LauncherLog 'startup: background-tasks-start-failed'
+                        return
                     }
+                    $done = $false
+                    try { $done = [bool]$script:MaintenanceProc.HasExited } catch { $done = $true }
+                    if (-not $done) { return }
+                    $script:MaintenanceProc = $null
+                    try { $script:StartupTimer.Stop() } catch { }
+                    Append-LauncherLog 'startup: background-tasks-done'
+                    try { Refresh-RecoveryUi } catch { }
+                    try { Refresh-BenchmarkUi } catch { }
+                } catch {
+                    try { Append-LauncherLog ('WARN startup timer: ' + $_.Exception.Message) } catch { }
+                    try { $script:StartupTimer.Stop() } catch { }
                 }
-                try { $null = Scan-CrashUi ([datetime]::MinValue) $null $true } catch {
-                    try { Append-LauncherLog ('WARN crash scan: ' + $_.Exception.Message) } catch { }
-                }
-                try { $null = Invoke-AutoBackup } catch {
-                    try { Append-LauncherLog ('WARN auto backup: ' + $_.Exception.Message) } catch { }
-                }
-                try { Refresh-RecoveryUi } catch { }
-                try { Append-LauncherLog 'startup: background-tasks-done' } catch { }
             })
             $script:StartupTimer.Start()
         } catch {

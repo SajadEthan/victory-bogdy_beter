@@ -73,7 +73,9 @@ jobs:
           if (Test-Path -LiteralPath $out) { Write-Host '--- stdout ---'; Get-Content -LiteralPath $out -Tail 30 }
           if (-not $alive) { throw 'Launcher exited before 12 seconds.' }
           if ($logText -notmatch 'startup: window-ready') { throw "Launcher never reached window-ready. Log:`n$logText" }
-          if ($logText -match 'ERROR loaded|FATAL') { throw "Launcher logged a startup error. Log:`n$logText" }
+          if ($logText -notmatch 'startup: background-tasks-done') { throw "Launcher background tasks did not finish. Log:`n$logText" }
+          if ($logText -notmatch 'maintenance: done') { throw "Maintenance process did not finish. Log:`n$logText" }
+          if ($logText -match 'ERROR loaded|FATAL|maintenance: error|failed:') { throw "Launcher logged a startup error. Log:`n$logText" }
 
       - name: Build standalone launcher ZIP
         shell: pwsh

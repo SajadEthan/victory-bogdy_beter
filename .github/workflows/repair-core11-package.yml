@@ -127,6 +127,7 @@ jobs:
           [IO.File]::WriteAllLines($sumsPath, $sums, [Text.Encoding]::ASCII)
           if (-not ([IO.File]::ReadAllText((Join-Path $old 'cyberpunk-rdna2-launcher.ps1')) -match 'Style.Triggers')) { throw 'fixed launcher script missing in package.' }
           if ([IO.File]::ReadAllText((Join-Path $old 'cyberpunk-rdna2-launcher.ps1')) -match '\$panel\.FontFamily') { throw 'launcher Grid FontFamily bug still present in package.' }
+          if (-not ([IO.File]::ReadAllText((Join-Path $old 'cyberpunk-rdna2-launcher.ps1')) -match '\-Maintenance')) { throw 'background maintenance mode missing in package.' }
           if (-not ([IO.File]::ReadAllText((Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.cs')) -match 'QuoteArg')) { throw 'fixed launcher stub missing.' }
           Write-Output "PACKAGE_SHA256=$pkgSha"
           Write-Output "LAUNCHER_SHA256=$launcherSha"

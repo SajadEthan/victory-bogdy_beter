@@ -824,6 +824,48 @@ unsafe fn apply_preset_ps5(
     raised
 }
 
+/// cyberpunk-rdna2: the RDNA 2 visual quality profile (`rdna2_quality` row,
+/// [`bogdy_game::settings::RDNA2_QUALITY_SETS`]) into `block`: raise-only on
+/// AMD, default-on for RX 6000 cards with 12 GiB+ (`auto`), each field only
+/// where the file leaves it at default; FPS mode's fields stay FPS mode's.
+/// The fields raised, for the log.
+///
+/// # Safety
+/// `block` must be a writable settings block of [`BLOCK_SIZE`] bytes.
+unsafe fn apply_rdna2_quality(
+    block: *mut u8,
+    opts: &mut [Opt],
+    amd: bool,
+    rdna2: bool,
+    memory: u64,
+    fps: Option<&bogdy_game::settings::FpsPreset>,
+) -> Vec<String> {
+    use bogdy_game::settings::{RDNA2_QUALITY_SETS, rdna2_quality_enabled, rdna2_quality_mode, rdna2_quality_value};
+    let mut raised = Vec::new();
+    let written = opts
+        .iter()
+        .find(|o| o.def.target == Target::Switch(Switch::Rdna2Quality))
+        .and_then(Opt::written);
+    if !rdna2_quality_enabled(rdna2_quality_mode(written), amd, rdna2, memory) {
+        return raised;
+    }
+    for &(key, _) in RDNA2_QUALITY_SETS {
+        let Some(o) = opts.iter_mut().find(|o| o.def.key == key) else { continue };
+        if o.written().is_some() {
+            continue;
+        }
+        // SAFETY: a field of the table, within the caller's block.
+        let Some(current) = (unsafe { get(block, o.def.target) }) else { continue };
+        if let Some(v) = rdna2_quality_value(key, current, fps) {
+            // SAFETY: as above.
+            unsafe { put(block, o.def.target, v) };
+            o.layer = Some(("RDNA 2 quality", v));
+            raised.push(format!("{key}={}->{}", o.number(current), o.number(v)));
+        }
+    }
+    raised
+}
+
 /// V2.6, AMD only: the night switch ([`bogdy_game::settings::AMD_NIGHT_VAR`])
 /// over what the ray-tracing preset and FPS mode wrote, each field where the
 /// file leaves it at default. The fields raised, for the log.
@@ -1870,6 +1912,19 @@ pub unsafe fn applying(block: *mut u8) {
         if !ps5.is_empty() {
             ours.push(format!("preset_ps5 {}", ps5.join(" ")));
         }
+    }
+    // cyberpunk-rdna2: RDNA 2 visual quality profile, raise-only, after the presets.
+    let card = bogdy_gpu::vendor::card().filter(|c| c.vendor == bogdy_gpu::vendor::AMD);
+    let rdna2 = card.as_ref().is_some_and(|c| bogdy_game::settings::is_rdna2_radeon(&c.name));
+    let memory = card.as_ref().map_or(0, |c| c.memory);
+    // SAFETY: as above.
+    let quality = unsafe { apply_rdna2_quality(block, &mut s.opts, amd, rdna2, memory, fps) };
+    if first && amd && rdna2 && !quality.is_empty() {
+        let fields = quality.join(" ");
+        tracing::info!(fields = %fields, "rdna2_quality: RDNA 2 visual quality fields raised (rdna2_quality row)");
+    }
+    if !quality.is_empty() {
+        ours.push(format!("rdna2_quality {}", quality.join(" ")));
     }
     if first && amd {
         // SAFETY: the caller's block, after every preset.
@@ -3274,5 +3329,94 @@ mod image_preset_tests {
         for (key, v) in [("directional_shadow_quality", 2.0), ("local_shadow_quality", 2.0), ("global_illumination_quality", 2.0), ("bvh_quality", 3.0)] {
             assert_eq!(value(&opts, key), v, "{key}");
         }
+    }
+}
+
+/// cyberpunk-rdna2: RDNA 2 visual quality profile in the settings apply.
+#[cfg(test)]
+mod rdna2_quality_tests {
+    use super::*;
+    use bogdy_game::settings::RDNA2_QUALITY_SETS;
+
+    fn opts_from(text: &str) -> Vec<Opt> {
+        let mut opts = options(Path::new("settings.ini"), &file::File::parse(text));
+        for o in &mut opts {
+            o.env = None;
+            o.suggested = None;
+        }
+        opts
+    }
+
+    fn block_field(opts: &[Opt], block: &[u8], key: &str) -> f64 {
+        let o = opts.iter().find(|o| o.def.key == key).unwrap();
+        // SAFETY: the test's block of BLOCK_SIZE bytes.
+        unsafe { get(block.as_ptr(), o.def.target) }.unwrap()
+    }
+
+    #[test]
+    fn should_raise_the_quality_fields_and_leave_written_rows_and_other_cards() {
+        let mut opts = opts_from("");
+        let mut block = vec![0u8; BLOCK_SIZE];
+        // SAFETY: the test's block.
+        let raised = unsafe { apply_rdna2_quality(block.as_mut_ptr(), &mut opts, true, true, 16 << 30, None) };
+        assert!(raised.iter().any(|r| r.starts_with("shadow_alpha_shadow_quality=low->ultra")), "{raised:?}");
+        assert!(raised.iter().any(|r| r.starts_with("ped_max_texture_quality=low->ultra")), "{raised:?}");
+        assert!(raised.iter().any(|r| r.starts_with("water_reflection_ssr=off->on")), "{raised:?}");
+        assert_eq!(block_field(&opts, &block, "directional_shadow_quality"), 2.0);
+        assert_eq!(block_field(&opts, &block, "shadow_alpha_shadow_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "ped_max_texture_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "water_reflection_res_x"), 1024.0);
+        assert_eq!(block_field(&opts, &block, "tex_lod_scale_buildings"), 1.5);
+        assert_eq!(block_field(&opts, &block, "imposter_quality"), 3.0);
+        // The log names the row that raised it.
+        let row = opts.iter().find(|o| o.def.key == "shadow_alpha_shadow_quality").unwrap();
+        assert_eq!(row.text(None), "RDNA 2 quality (ultra)");
+
+        // A row the file writes keeps its value.
+        let mut written = opts_from("[picture]\nrdna2_quality = auto\n[untested]\nped_max_texture_quality = high\n");
+        let mut block = vec![0u8; BLOCK_SIZE];
+        // SAFETY: as above.
+        let raised = unsafe { apply_rdna2_quality(block.as_mut_ptr(), &mut written, true, true, 16 << 30, None) };
+        assert_eq!(block_field(&written, &block, "ped_max_texture_quality"), 0.0);
+        assert!(!raised.iter().any(|r| r.starts_with("ped_max_texture_quality")), "{raised:?}");
+
+        // Off, non-AMD, non-RDNA 2 and small cards: nothing.
+        for (text, amd, rdna2, memory) in [
+            ("[picture]\nrdna2_quality = off\n", true, true, 16u64 << 30),
+            ("[picture]\n", false, true, 16 << 30),
+            ("[picture]\n", true, false, 16 << 30),
+            ("[picture]\n", true, true, 8 << 30),
+        ] {
+            let mut o = opts_from(text);
+            let mut b = vec![0u8; BLOCK_SIZE];
+            // SAFETY: the test's block.
+            let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, amd, rdna2, memory, None) };
+            assert!(raised.is_empty() && b.iter().all(|&x| x == 0), "{text:?} {amd} {rdna2}");
+        }
+        // On forces it for an AMD card without the name or memory.
+        let mut o = opts_from("[picture]\nrdna2_quality = on\n");
+        let mut b = vec![0u8; BLOCK_SIZE];
+        // SAFETY: as above.
+        let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, true, false, 0, None) };
+        assert!(!raised.is_empty());
+
+        // FPS mode keeps its own rows.
+        let mut o = opts_from("");
+        let mut b = vec![0u8; BLOCK_SIZE];
+        let fps = bogdy_game::settings::FPS_MODES.first();
+        // SAFETY: as above.
+        let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, true, true, 16 << 30, fps) };
+        assert!(!raised.iter().any(|r| r.starts_with("local_shadow_quality")), "{raised:?}");
+        assert!(!raised.iter().any(|r| r.starts_with("reflection_quality")), "{raised:?}");
+        assert!(raised.iter().any(|r| r.starts_with("shadow_alpha_shadow_quality")), "{raised:?}");
+        // Every profile key is a real title field.
+        for &(key, _) in RDNA2_QUALITY_SETS {
+            let o = o_def(key);
+            assert!(o.target.in_block(), "{key}");
+        }
+    }
+
+    fn o_def(key: &str) -> &'static Setting {
+        SETTINGS.iter().find(|s| s.key == key).unwrap_or_else(|| panic!("no row {key}"))
     }
 }

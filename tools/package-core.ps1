@@ -7,10 +7,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-9'
-$coreLabel = 'Core 9'
-$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core9.zip'
-$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core9.zip'
+$tag = 'cyberpunk-rdna2-core-10'
+$coreLabel = 'Core 10'
+$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core10.zip'
+$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core10.zip'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -65,6 +65,7 @@ $docs = Join-Path $RepoRoot 'docs'
 Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-README.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'RT-PRESETS.md') -Destination (Join-Path $package 'RT-PRESETS.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'FSR-FG-RDNA2.md') -Destination (Join-Path $package 'FSR-FG-RDNA2.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'QUALITY-RDNA2.md') -Destination (Join-Path $package 'QUALITY-RDNA2.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'LAUNCHER.md') -Destination (Join-Path $package 'LAUNCHER.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'BENCHMARK-RECOVERY-UPDATES.md') -Destination (Join-Path $package 'BENCHMARK-RECOVERY-UPDATES.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'ROLLBACK.md') -Destination (Join-Path $package 'ROLLBACK.md') -Force

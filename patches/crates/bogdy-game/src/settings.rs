@@ -180,6 +180,9 @@ pub enum Switch {
     /// V3.1 Deluxe: the start picture (`bogdy_gpu::overlay::splash`),
     /// `BOGDY_SPLASH`, on by default.
     StartPicture,
+    /// cyberpunk-rdna2: the RDNA 2 visual quality profile (`RDNA2_QUALITY_SETS`):
+    /// auto (on by default on RDNA 2 cards with enough memory), on, off.
+    Rdna2Quality,
 }
 
 /// The gamepad buttons a [`Switch::PadButton`] remaps, by index (Xbox
@@ -461,6 +464,126 @@ pub fn rdna2_rt_profile(value: f64) -> Option<&'static Rdna2RtPreset> {
     RDNA2_RT_PRESETS.get(value.round() as usize - 3)
 }
 
+/// cyberpunk-rdna2: the RDNA 2 visual quality profile, a row of `settings.ini`
+/// (`rdna2_quality = auto|on|off`), default `auto`: on for AMD RX 6000 cards
+/// with at least 12 GiB of dedicated memory (RX 6800 XT 16 GB). It raises only
+/// title defaults that the player did not write, never lowers, and is skipped
+/// for rows FPS mode owns while FPS mode is on.
+pub const RDNA2_QUALITY_VAR: &str = "BOGDY_RDNA2_QUALITY";
+
+/// Fields the RDNA 2 quality profile raises (never lowers; never past the values
+/// known to work in the engine's own "Highest quality" and PS5 presets, with
+/// the targeted extras for leaf silhouettes, water reflections and distant
+/// building textures). Reflection quality stays at medium (high crashed) and
+/// global illumination at high (ultra showed stripes); no ray-traced shadow
+/// field is raised (above low gauntlets/leaves appeared wrong on Radeon).
+pub const RDNA2_QUALITY_SETS: &[(&str, NightSet)] = &[
+    // Shadows: sharp leaf and see-through silhouettes, full high shadow set.
+    ("directional_shadow_quality", NightSet::AtLeast(2.0)),
+    ("local_shadow_quality", NightSet::AtLeast(2.0)),
+    ("shadow_soft_shadows", NightSet::AtLeast(2.0)),
+    ("shadow_alpha_shadow_quality", NightSet::AtLeast(3.0)),
+    ("shadow_alpha_tinted_shadows", NightSet::AtLeast(1.0)),
+    ("shadow_grass_shadows", NightSet::AtLeast(2.0)),
+    ("shadow_long_shadows", NightSet::AtLeast(1.0)),
+    ("shadow_particle_shadows", NightSet::AtLeast(1.0)),
+    ("directional_screen_space_shadow_quality", NightSet::AtLeast(2.0)),
+    ("world_height_shadow_quality", NightSet::AtLeast(2.0)),
+    ("alpha_transmission", NightSet::AtLeast(2.0)),
+    // Faces and character textures: full-quality ped/head textures and skin.
+    ("ped_max_texture_quality", NightSet::AtLeast(3.0)),
+    ("ped_prop_max_texture_quality", NightSet::AtLeast(2.0)),
+    ("subsurface_scatter_quality", NightSet::AtLeast(2.0)),
+    ("decal_quality", NightSet::AtLeast(2.0)),
+    // Water: surface, lighting, simulation, tessellation, SSR and reflection size.
+    ("water_quality", NightSet::AtLeast(2.0)),
+    ("water_lighting_quality", NightSet::AtLeast(2.0)),
+    ("water_simulation_quality", NightSet::AtLeast(2.0)),
+    ("water_surface_wave_sim_quality", NightSet::AtLeast(2.0)),
+    ("water_tessellation_quality", NightSet::AtLeast(2.0)),
+    ("water_reflection_ssr", NightSet::AtLeast(1.0)),
+    ("water_reflection_res_x", NightSet::AtLeast(1024.0)),
+    ("water_reflection_res_y", NightSet::AtLeast(512.0)),
+    // Buildings, foliage shapes and streaming: building/distant texture
+    // distance, relief, imposters, streaming quality and uploads per frame,
+    // away from CPU draw-call rows (lod_scale, grass_lod, crowds).
+    ("tex_lod_scale_buildings", NightSet::AtLeast(1.5)),
+    ("tex_lod_scale_lod", NightSet::AtLeast(1.5)),
+    ("texture_streaming_quality", NightSet::AtLeast(2.0)),
+    ("max_tex_upgrades_per_frame", NightSet::AtLeast(10.0)),
+    ("imposter_quality", NightSet::AtLeast(3.0)),
+    ("tree_quality", NightSet::AtLeast(2.0)),
+    ("pom_quality", NightSet::AtLeast(2.0)),
+];
+
+/// The `rdna2_quality` row's choice: off, on, auto (default).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rdna2Quality {
+    Off,
+    On,
+    Auto,
+}
+
+/// The mode the row's written value names (`None`: auto, the default).
+pub fn rdna2_quality_mode(value: Option<f64>) -> Rdna2Quality {
+    match value {
+        Some(v) if v < 0.5 => Rdna2Quality::Off,
+        Some(v) if v < 1.5 => Rdna2Quality::On,
+        _ => Rdna2Quality::Auto,
+    }
+}
+
+/// Whether the card's name names an AMD Radeon RX 6000 (RDNA 2) card; the
+/// integrated RX 600M graphics and other generations do not match.
+pub fn is_rdna2_radeon(name: &str) -> bool {
+    let upper = name.to_ascii_uppercase().replace("(TM)", " ");
+    let words: Vec<&str> = upper
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let digits = |w: &str| w.bytes().take_while(u8::is_ascii_digit).count();
+    for (i, w) in words.iter().enumerate() {
+        let model = match *w {
+            "RX" => words.get(i + 1).copied().unwrap_or(""),
+            _ => w
+                .strip_prefix("RX")
+                .or_else(|| (i > 0 && words[i - 1] == "PRO").then(|| w.trim_start_matches(['W', 'R'])))
+                .unwrap_or(""),
+        };
+        if digits(model) == 4 && model.as_bytes().first() == Some(&b'6') {
+            return true;
+        }
+    }
+    false
+}
+
+/// Dedicated memory the auto mode asks for: 12 GiB (the RX 6800 XT has 16 GB).
+pub const RDNA2_QUALITY_MIN_MEMORY: u64 = 12 * 1024 * 1024 * 1024;
+
+/// Whether the profile runs: `auto` is on for an AMD RDNA 2 card with at least
+/// [`RDNA2_QUALITY_MIN_MEMORY`]; `on` asks for it on any AMD card; `off` never.
+pub fn rdna2_quality_enabled(mode: Rdna2Quality, amd: bool, rdna2: bool, memory: u64) -> bool {
+    match mode {
+        Rdna2Quality::Off => false,
+        Rdna2Quality::On => amd,
+        Rdna2Quality::Auto => amd && rdna2 && memory >= RDNA2_QUALITY_MIN_MEMORY,
+    }
+}
+
+/// The value the profile writes into field `key` standing at `current`, if it
+/// raises it; FPS mode's own fields are left to FPS mode.
+pub fn rdna2_quality_value(key: &str, current: f64, fps: Option<&FpsPreset>) -> Option<f64> {
+    if fps.is_some_and(|p| p.sets.iter().any(|(k, _)| *k == key)) {
+        return None;
+    }
+    let &(_, set) = RDNA2_QUALITY_SETS.iter().find(|(k, _)| *k == key)?;
+    let new = match set {
+        NightSet::AtLeast(v) => current.max(v),
+        NightSet::AtMost(v) => current.min(v),
+    };
+    ((new - current).abs() > 1e-6).then_some(new)
+}
+
 /// The `ray_tracing` choice's text for value `value`.
 pub fn rt_preset_text(value: f64) -> &'static str {
     if value.is_nan() {
@@ -524,6 +647,7 @@ impl Switch {
             Switch::ListFenceEarly => "BOGDY_LIST_FENCE_EARLY",
             Switch::ListFenceAlarmMb => "BOGDY_LIST_FENCE_ALARM_MB",
             Switch::FgVramReserveMb => "BOGDY_FG_VRAM_RESERVE_MB",
+            Switch::Rdna2Quality => RDNA2_QUALITY_VAR,
         }
     }
 
@@ -753,6 +877,7 @@ impl Target {
             Target::Switch(Switch::ListFenceAlarmMb) => Some("off"),
             Target::Switch(Switch::FgVramReserveMb) => Some("256"),
             Target::RtPreset => Some("full"),
+            Target::Switch(Switch::Rdna2Quality) => Some("auto"),
             Target::PictureMode => Some("custom"),
             Target::Readout => Some("launcher"),
             Target::VramTarget => Some("auto"),
@@ -1642,6 +1767,18 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("off", 0.0), c("ps5", 1.0)],
         when: When::Start("its fields go in once, when the title first applies its settings"),
         env: Some(crate::preset_ps5::PRESET_PS5_VAR),
+    },
+    // cyberpunk-rdna2: RDNA 2 visual quality profile (faces, water, shadows,
+    // buildings), raise-only and default-on for RX 6000 cards with 12 GiB+.
+    Setting {
+        key: "rdna2_quality",
+        page: Page::Picture,
+        label: "RDNA 2 visual quality",
+        about: "Auto (default): RX 6000 cards with 12 GB or more raise faces, water, leaf shadows and distant buildings where a row is left at default. On forces it on AMD; off keeps the title's values.",
+        target: Target::Switch(Switch::Rdna2Quality),
+        choices: &[c("off", 0.0), c("on", 1.0), c("auto", 2.0)],
+        when: When::Start("its fields go in once, when the title first applies its settings"),
+        env: Some(RDNA2_QUALITY_VAR),
     },
     Setting {
         key: "fps_mode",
@@ -2569,5 +2706,107 @@ mod tests {
             assert!(s.about.starts_with("Experimental"), "{key}");
             assert!(lines(s.about, 74) <= 2, "{key}: {}", s.about);
         }
+    }
+
+    #[test]
+    fn rdna2_quality_profile_is_default_auto_and_raises_only_real_fields() {
+        let row = SETTINGS.iter().find(|s| s.key == "rdna2_quality").expect("rdna2_quality");
+        assert_eq!(row.page, Page::Picture);
+        assert_eq!(row.target, Target::Switch(Switch::Rdna2Quality));
+        assert_eq!(row.target.layer_default(), Some("auto"));
+        assert_eq!(row.env, Some("BOGDY_RDNA2_QUALITY"));
+        assert_eq!(Switch::Rdna2Quality.var(), "BOGDY_RDNA2_QUALITY");
+        assert!(matches!(row.when, When::Start(_)));
+        assert!(!row.target.in_block());
+        let choices: Vec<&str> = row.choices.iter().map(|c| c.text).collect();
+        assert_eq!(choices, ["off", "on", "auto"]);
+        assert_eq!(rdna2_quality_mode(None), Rdna2Quality::Auto);
+        assert_eq!(rdna2_quality_mode(Some(2.0)), Rdna2Quality::Auto);
+        assert_eq!(rdna2_quality_mode(Some(1.0)), Rdna2Quality::On);
+        assert_eq!(rdna2_quality_mode(Some(0.0)), Rdna2Quality::Off);
+
+        for &(key, set) in RDNA2_QUALITY_SETS {
+            let s = SETTINGS.iter().find(|s| s.key == key).unwrap_or_else(|| panic!("no row {key}"));
+            assert!(s.target.in_block(), "{key}: a title field");
+            assert!(!s.read_only(), "{key}");
+            let NightSet::AtLeast(value) = set else { panic!("{key}: only raises") };
+            assert!(s.choices.iter().any(|c| (c.value - value).abs() < 1e-4), "{key} = {value}");
+            for current in [0.0, 1.0, 2.0, 3.0] {
+                if let Some(new) = rdna2_quality_value(key, current, None) {
+                    assert!(new > current, "{key}: {current} -> {new} lowers");
+                }
+            }
+            assert_eq!(rdna2_quality_value(key, 4096.0, None), None, "{key}: never lowers");
+            assert!(!key.starts_with("rt_"), "{key}");
+            for banned in [
+                "mirror",
+                "map_msaa",
+                "grass_lod",
+                "small_cull_threshold",
+                "upscaler",
+                "resolution",
+                "frame_generation",
+                "texture_detail",
+            ] {
+                assert!(!key.contains(banned), "{key}: {banned}");
+            }
+            assert_ne!(key, "lod_scale", "{key}: CPU draw-call row stays out");
+        }
+        for key in [
+            "shadow_alpha_shadow_quality",
+            "directional_shadow_quality",
+            "water_quality",
+            "water_reflection_ssr",
+            "water_reflection_res_x",
+            "ped_max_texture_quality",
+            "tex_lod_scale_buildings",
+            "texture_streaming_quality",
+            "imposter_quality",
+        ] {
+            assert!(RDNA2_QUALITY_SETS.iter().any(|(k, _)| *k == key), "{key}");
+        }
+        // Caps kept from the engine's known-to-work set (ultra GI/reflections/shadow maps stay out).
+        let directional = RDNA2_QUALITY_SETS.iter().find(|(k, _)| *k == "directional_shadow_quality").map(|(_, set)| *set);
+        assert_eq!(directional, Some(NightSet::AtLeast(2.0)));
+        assert_eq!(rdna2_quality_value("shadow_alpha_shadow_quality", 2.0, None), Some(3.0));
+        assert_eq!(rdna2_quality_value("ped_max_texture_quality", 2.0, None), Some(3.0));
+        let mut keys: Vec<&str> = RDNA2_QUALITY_SETS.iter().map(|(k, _)| *k).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), RDNA2_QUALITY_SETS.len(), "no field twice");
+    }
+
+    #[test]
+    fn rdna2_quality_is_auto_on_rx6000_with_room_and_respects_fps_mode() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        for name in [
+            "AMD Radeon RX 6800 XT",
+            "AMD Radeon(TM) RX 6900 XT",
+            "Radeon RX 6700 XT",
+            "AMD Radeon PRO W6800",
+        ] {
+            assert!(is_rdna2_radeon(name), "{name}");
+        }
+        for name in [
+            "AMD Radeon RX 7900 XTX",
+            "AMD Radeon RX 9060 XT",
+            "AMD Radeon RX 5700 XT",
+            "AMD Radeon(TM) Graphics",
+            "AMD Radeon RX 680M",
+            "NVIDIA GeForce RTX 5070 Ti",
+        ] {
+            assert!(!is_rdna2_radeon(name), "{name}");
+        }
+        assert!(rdna2_quality_enabled(Rdna2Quality::Auto, true, true, 16 * GIB));
+        assert!(!rdna2_quality_enabled(Rdna2Quality::Auto, true, true, 8 * GIB));
+        assert!(!rdna2_quality_enabled(Rdna2Quality::Auto, true, false, 16 * GIB));
+        assert!(!rdna2_quality_enabled(Rdna2Quality::Auto, false, true, 16 * GIB));
+        assert!(!rdna2_quality_enabled(Rdna2Quality::Off, true, true, 16 * GIB));
+        assert!(rdna2_quality_enabled(Rdna2Quality::On, true, false, 8 * GIB));
+        assert!(!rdna2_quality_enabled(Rdna2Quality::On, false, true, 16 * GIB));
+        let fps = FPS_MODES.first();
+        assert_eq!(rdna2_quality_value("local_shadow_quality", 0.0, fps), None, "FPS mode's row");
+        assert_eq!(rdna2_quality_value("shadow_alpha_shadow_quality", 0.0, fps), Some(3.0));
+        assert_eq!(rdna2_quality_value("reflection_quality", 0.0, fps), None, "FPS mode's row");
     }
 }

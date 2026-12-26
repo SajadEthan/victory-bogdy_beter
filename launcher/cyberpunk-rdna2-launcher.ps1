@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 9'
+$script:VersionLabel = 'Core 10'
 $script:BenchScenes = @('city', 'driving', 'interior')
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
@@ -1306,8 +1306,8 @@ function Get-CurrentReleaseInfo([string]$LauncherRoot) {
             try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
         }
     }
-    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-9' }
-    if (-not $info.Version) { $info.Version = 'Core 9' }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-10' }
+    if (-not $info.Version) { $info.Version = 'Core 10' }
     return $info
 }
 
@@ -1750,15 +1750,15 @@ function Invoke-SelfTest {
         if ($afterSave.Count -ne 1 -or (Get-ObjectProp $afterSave[0] 'id' '') -ne 'selftest2') { throw 'batch-preserving result save failed' }
         if (@(Load-BenchBatches $script:StateDir).Count -ne 1) { throw 'batch lost after result save' }
 
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-10') -ne 'update') { throw 'release compare update' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-9') -ne 'current') { throw 'release compare current' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-8') -ne 'newer') { throw 'release compare newer' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-9-hotfix') -ne 'different') { throw 'release compare different' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-11') -ne 'update') { throw 'release compare update' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-10') -ne 'current') { throw 'release compare current' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-9') -ne 'newer') { throw 'release compare newer' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-10' 'cyberpunk-rdna2-core-10-hotfix') -ne 'different') { throw 'release compare different' }
         $riFallback = Get-CurrentReleaseInfo $tempBase
-        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-9' -or $riFallback.Version -ne 'Core 9') { throw 'release info fallback' }
-        [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-9","version":"Core 9","commit":"deadbeef"}', [Text.Encoding]::UTF8)
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-10' -or $riFallback.Version -ne 'Core 10') { throw 'release info fallback' }
+        [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-10","version":"Core 10","commit":"deadbeef"}', [Text.Encoding]::UTF8)
         $ri = Get-CurrentReleaseInfo $tempBase
-        if ($ri.Tag -ne 'cyberpunk-rdna2-core-9' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
+        if ($ri.Tag -ne 'cyberpunk-rdna2-core-10' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
 
         $crashLogs = Get-LogsDirectory $script:LocalAppData
         New-Item -ItemType Directory -Force -Path $crashLogs | Out-Null
@@ -1945,11 +1945,11 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $autoCache 'cache.bin'), 'cache', [Text.Encoding]::ASCII)
         $autoList = @()
         for ($i = 0; $i -lt 7; $i++) {
-            $ab = New-RecoveryBackup $autoData $autoCache $autoBackupDir 'Core 9' -Auto
+            $ab = New-RecoveryBackup $autoData $autoCache $autoBackupDir 'Core 10' -Auto
             if ([IO.Path]::GetFileName([string]$ab.Path) -notmatch '^recovery-auto-\d{8}-\d{6}-\d{3}\.zip$') { throw 'auto backup filename' }
             $autoList += $ab
         }
-        $manualBackup = New-RecoveryBackup $autoData $autoCache $autoBackupDir 'Core 9'
+        $manualBackup = New-RecoveryBackup $autoData $autoCache $autoBackupDir 'Core 10'
         if ([IO.Path]::GetFileName([string]$manualBackup.Path) -notmatch '^recovery-\d{8}-\d{6}-\d{3}\.zip$') { throw 'manual backup filename' }
         $autoInfo = Get-RecoveryBackupInfo $autoList[0].Path
         if (-not $autoInfo -or -not [bool](Get-ObjectProp $autoInfo 'auto' $false)) { throw 'auto backup manifest flag' }

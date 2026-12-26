@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 9 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 10 (3.1.1)
 
 ## Scope
 
@@ -16,7 +16,34 @@ This cumulative build covers:
 - Core 7: benchmark scene/route labels (City street, Driving, Interior) stored with every result, automatic 3-run benchmark mode with same duration/settings (closes the game and relaunches `PLAY_AMD.ps1` between runs), persisted multi-run summary (average FPS, average 1% low, worst 1% low, peak VRAM/temperature, average-FPS spread and 0–100 consistency score) in the `batches` list of `benchmarks\results.json`, scene-aware A/B comparison suggestions and mismatch warning, schema-2 results file preserving batches on result saves;
 - Core 8: Updates tab **Install update** button after download and SHA-256 verification; re-verifies the downloaded ZIP SHA-256, extracts into a unique secure staging folder (rejects `..`/absolute/empty entries, handles single top-level folder), validates required version files and release tag; saves pre-update copy under `recovery\pre-update-*`, refreshes current healthy snapshot before replacing; replaces only version items (engine, build/release info, shader sets, scripts, launcher files/folder, F10 theme) and verifies each by SHA-256 against the staging package; automatically restores pre-update files/removes new items on copy/verification failure; reloads the launcher by starting the updated instance and closing the old window; leaves saves, settings.ini, shader cache and unrelated mods untouched;
 - Core 9: Recovery tab **Automatic backup** interval selector (1/3/7 days, default 3) persisted as `autoBackupDays` in the launcher `config.json`; on launcher start and game exit Run game creates a full backup ZIP (`recovery-auto-<timestamp>.zip` with `"auto": true` manifest flag) when no automatic backup exists or more than the selected interval passed; keeps only the newest 5 automatic backups (`recovery-auto-*.zip`) and never deletes or counts manual backups (`recovery-*.zip`); displays selected interval, last automatic backup time and kept automatic count / 5 in the Recovery tab;
+- Core 10: RDNA 2 visual quality profile row `rdna2_quality` (`auto`/`on`/`off`; default `auto`, on for AMD RX 6000 with 12 GiB+ dedicated memory) applied raise-only at the title's first settings apply after the existing presets, targeting leaf-capable shadows (alpha see-through shadow quality ultra, high directional/local/soft/grass/screen-space/height-map shadows), face textures (ped texture ultra, subsurface scattering high), water (surface/lighting/simulation/wave/tessellation high, SSR on, 1024x512 reflection buffer), buildings/streaming (building and distant texture distance 1.5x, texture streaming high, 10 upgrades per frame, imposter ultra, tree/POM high), leaving written rows, FPS mode rows, upscaler/resolution/frame-generation rows, RT shadow rows and known-trouble/heavy CPU rows untouched; source-level review of FSR/Frame Generation Core 2/4 fixes with no new risky change;
 - packaging an installable Windows x64 (x86-64-v3) build with install/rollback guides and test report.
+
+## Core 10: RDNA 2 visual quality profile and FSR/FG review
+
+### What was added
+
+- `patches/crates/bogdy-game/src/settings.rs`:
+  - New `Switch::Rdna2Quality` (`rdna2_quality`, env `BOGDY_RDNA2_QUALITY`, default `auto`; choices `off`/`on`/`auto`), `Target::layer_default` `auto`, video settings row on the Picture page.
+  - `RDNA2_QUALITY_SETS` raise-only table (shadows/faces/water/buildings/streaming) with values validated against the existing choices; `rdna2_quality_mode`, `is_rdna2_radeon` (RX 6000 / PRO W6000 4-digit model), `rdna2_quality_enabled` (auto: AMD + RDNA 2 + >= 12 GiB; on: any AMD; off: never), `rdna2_quality_value` (raise-only, skips FPS mode's own rows).
+  - Tests `rdna2_quality_profile_is_default_auto_and_raises_only_real_fields`, `rdna2_quality_is_auto_on_rx6000_with_room_and_respects_fps_mode` covering row/defaults, choices, field existence, choice values, raise-only, name detection, memory threshold, off/on/auto rules, FPS mode rows and exclusions.
+- `patches/crates/bogdy-hle/src/settings.rs`:
+  - `apply_rdna2_quality` called from `applying` after the PS5/highest presets: reads the `rdna2_quality` row, checks card (AMD, RDNA 2 name, memory), raises unwritten block fields, records `o.layer = ("RDNA 2 quality", value)`, logs raised fields; included in the first-apply `ours` line and `values_in_force` (called before the log line).
+  - `settings::rdna2_quality_tests`: apply path raises expected shadow/face/water/building fields and label, leaves written rows, does nothing for off/non-AMD/non-RDNA2/small card, honors forced `on`, keeps FPS mode rows, checks every profile key is a real title field.
+- `docs/QUALITY-RDNA2.md`: full profile/field explanation, mapping from Cyberpunk 2077 / Modern Warfare settings principles, exclusions kept for FPS/artifact safety, FSR/FG review result, opt-out/rollback; copied into the package by `tools/package-core.ps1`.
+- `launcher/cyberpunk-rdna2-launcher.ps1` / `launcher.cs` / `launcher/lang/{en,fa}.json`: version/fallback release label Core 10, assembly/file version 10.0.0.0, brand hint CORE 10, SelfTest release-tag/fallback checks updated to Core 10.
+- `tools/package-core.ps1`: Core 10 tag/zip/source names and `QUALITY-RDNA2.md` copied into the package; source archive `cyberpunk-rdna2-source-v3.1.1-core10.zip`; `SHA256SUMS.txt` for package/source/exe.
+- `.github/workflows/build-core.yml`: release title `cyberpunk-rdna2 Core 10 - RDNA 2 Visual Quality and FSR/FG Review (3.1.1)`; adds `cargo test -p bogdy-hle --lib settings::rdna2_quality_tests`.
+- `docs/RELEASE-NOTES.md`, `CYBERPUNK-RDNA2-README.md`, `ROLLBACK.md`, `FSR-FG-RDNA2.md`, `TEST-REPORT.md` updated for Core 10.
+
+### Validation
+
+- Windows CI runs `cargo test` for `bogdy-gpu` (`overlay::`, `descriptor::slothold`, `branding::`, `shader_replace::`, `fsr_inputs::`, `fsr_masks::`, `fsr_rdna2::`, `hudless::`, `fsr::history_tests`, `fsrfg::tests`, `rt::lite_tests`), `bogdy-game` (`settings::`, `preset_ps5::`, `highest::`) and `bogdy-hle` (`settings::rdna2_rt_profile_tests`, `settings::rdna2_quality_tests`, `settings::preset_ps5_tests`), then builds `victory-amd.exe` and packages Core 10 with `release-info.json`, source archive and `SHA256SUMS.txt`.
+- Launcher SelfTest on Windows PowerShell 5.1 validates all previous checks with Core 10 version/fallback labels; `csc.exe` compiles the launcher stub.
+
+### Limit
+
+No physical RX 6800 XT/Windows desktop was available in the build environment. Real visual improvement (leaf shadow silhouettes, face texture sharpness, water reflections, building texture detail) and real FPS/VRAM impact of the RDNA 2 quality profile were not measured on hardware; they are source-grounded and unit-tested only. The profile can be disabled with `rdna2_quality = off` or `VICTORY_FORCE_RDNA2_QUALITY=off` if a scene shows a performance cost.
 
 ## Core 9: scheduled automatic backup with limited retention
 

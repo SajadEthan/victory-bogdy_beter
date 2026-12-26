@@ -127,6 +127,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-hle --lib settings::rdna2_rt_profile_tests
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-hle --lib settings::rdna2_quality_tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-hle --lib settings::preset_ps5_tests
 
       - name: Build victory-amd.exe (amd profile, thin LTO for CI)
@@ -164,7 +166,7 @@ jobs:
           $zip = Join-Path dist $meta.zip
           $sourceZip = Join-Path dist $meta.source_zip
           $notes = 'docs\RELEASE-NOTES.md'
-          $title = 'cyberpunk-rdna2 Core 9 - Scheduled Automatic Backup (3.1.1)'
+          $title = 'cyberpunk-rdna2 Core 10 - RDNA 2 Visual Quality and FSR/FG Review (3.1.1)'
           $exists = $false
           gh release view $tag --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { $exists = $true }

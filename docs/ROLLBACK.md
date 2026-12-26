@@ -1,5 +1,12 @@
 # Rollback — cyberpunk-rdna2 Core
 
+## برگشت تغییرات Core 10 (پروفایل کیفیت RDNA 2 و بازبینی FSR/FG)
+
+- **خاموش‌کردن پروفایل فقط برای یک اجرا:** `set VICTORY_FORCE_RDNA2_QUALITY=off` و سپس `CALL PLAY.cmd`؛ یا در `settings.ini` مقدار `rdna2_quality = off` را بگذار. پروفایل هیچ فایلی از کش/سیو/نصب را عوض نمی‌کند و فقط در زمان اجرا فیلدهای تنظیمات بلوک عنوان را پر می‌کند؛ پس خاموش‌کردن آن فوراً مقادیر خود بازی/فایل را برمی‌گرداند.
+- **برگرداندن یک ردیف خاص:** هر ردیفی را که پروفایل بالا برده (مثل `shadow_alpha_shadow_quality`، `ped_max_texture_quality`، `water_reflection_ssr`، `tex_lod_scale_buildings`) می‌توانی در `settings.ini` با مقدار دلخواه (مثلاً `high` یا `off` یا `1`) بنویسی؛ مقدار نوشته‌شدهٔ فایل همیشه بر پروفایل اولویت دارد.
+- **برگشت کامل به Core 9:** فایل‌های نسخه را طبق بخش «اگر در همان پوشهٔ نصب به‌روزرسانی کرده‌ای» جایگزین کن یا از دکمهٔ **Rollback to healthy snapshot** تب Recovery استفاده کن؛ سیوها، `settings.ini` (فقط ردیف جدید `rdna2_quality` ممکن است نادیده گرفته شود) و کش شیدر دست‌نخورده می‌مانند. Core 9 ردیف ناشناس `rdna2_quality` را فقط با هشدار نادیده می‌گیرد و بازی را متوقف نمی‌کند (`RETIRED` نیست، unknown key).
+- **توضیح کامل فیلدها، ایده‌های گرفته‌شده از Cyberpunk 2077/Modern Warfare و محدودیت‌ها:** [QUALITY-RDNA2.md](QUALITY-RDNA2.md).
+
 ## برگشت تغییرات Core 9 (بکاپ خودکار زمان‌بندی‌شده)
 
 - **خاموش‌کردن/تغییر بکاپ خودکار:** در تب Recovery بخش Automatic backup انتخاب‌گر بازه را بین ۱، ۳ یا ۷ روز تغییر بده؛ مقدار در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\config.json` با کلید `autoBackupDays` ذخیره می‌شود. برای برگشت به رفتار Core 8 کافی است فایل‌های نسخهٔ Core 8 را برگردانی؛ بکاپ‌های خودکار موجود در `recovery\backups` دست‌نخورده می‌مانند.

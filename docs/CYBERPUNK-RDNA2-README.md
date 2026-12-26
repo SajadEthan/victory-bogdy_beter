@@ -1,8 +1,18 @@
-# cyberpunk-rdna2 — Core 9: بکاپ خودکار زمان‌بندی‌شده با نگهداری محدود (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
+# cyberpunk-rdna2 — Core 10: پروفایل کیفیت تصویری RDNA 2 و بازبینی FSR/FG (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
 
-این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، اصلاحات/بهینه‌سازی FSR 4.1.2 و Frame Generation، تم و برند cyberpunk-rdna2، لانچر دسکتاپ ویندوزی با تم کامل و پیش‌فرض منوی F10، مرکز بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای خودکار ۳ بار بنچمارک، نصب خودکار به‌روزرسانی با بازگشت پیش از به‌روزرسانی و **بکاپ خودکار زمان‌بندی‌شده با نگهداری ۵ بکاپ آخر** را ارائه می‌دهد.
+این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، اصلاحات/بهینه‌سازی FSR 4.1.2 و Frame Generation، تم و برند cyberpunk-rdna2، لانچر دسکتاپ ویندوزی با تم کامل و پیش‌فرض منوی F10، مرکز بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای خودکار ۳ بار بنچمارک، نصب خودکار به‌روزرسانی با بازگشت پیش از به‌روزرسانی، بکاپ خودکار زمان‌بندی‌شده با نگهداری ۵ بکاپ آخر و **پروفایل کیفیت تصویری RDNA 2 برای چهره‌ها، آب، سایه‌ها و ساختمان‌ها** را ارائه می‌دهد.
 
-## تغییرات این بیلد (Core 9)
+## تغییرات این بیلد (Core 10)
+
+- **پروفایل RDNA 2 Visual Quality (ردیف جدید `rdna2_quality`):** مقدارها `auto` (پیش‌فرض؛ روشن روی RX 6000 با ۱۲ گیگابایت حافظهٔ اختصاصی یا بیشتر، شامل RX 6800 XT 16 GB)، `on` و `off`. فقط فیلدهای `default` را بالا می‌برد، هیچ‌چیز را کم نمی‌کند، ردیف‌های نوشته‌شدهٔ بازیکن و ردیف‌های FPS mode را رها می‌کند و به آپ‌اسکیلر/رزولوشن/فریم‌جنریشن و سایه‌های RT دست نمی‌زند. برای یک اجرا: `set VICTORY_FORCE_RDNA2_QUALITY=off` یا در `settings.ini` مقدار `rdna2_quality = off`.
+- **سایه‌ها (شامل سیلوئت برگ درخت):** `shadow_alpha_shadow_quality = ultra`، `directional_shadow_quality = high`، `local_shadow_quality = high`، `shadow_soft_shadows / shadow_grass_shadows / directional_screen_space_shadow_quality / world_height_shadow_quality = high`، `shadow_long_shadows / shadow_particle_shadows / shadow_alpha_tinted_shadows = on`، `alpha_transmission = high`. سایه‌های RT بالای `low` و سایهٔ خورشیدی `ultra` (تا ۲۵۶ مگابایت اضافه و تست‌نشده) عمداً کنار گذاشته شدند.
+- **چهره‌ها و کاراکترها:** `ped_max_texture_quality = ultra`، `ped_prop_max_texture_quality = high`، `subsurface_scatter_quality = high`، `decal_quality = high`.
+- **آب:** `water_quality / water_lighting_quality / water_simulation_quality / water_surface_wave_sim_quality / water_tessellation_quality = high`، `water_reflection_ssr = on`، `water_reflection_res_x = 1024`، `water_reflection_res_y = 512`.
+- **ساختمان‌ها و استریم بافت:** `tex_lod_scale_buildings = 1.5`، `tex_lod_scale_lod = 1.5`، `texture_streaming_quality = high`، `max_tex_upgrades_per_frame = 10`، `imposter_quality = ultra`، `tree_quality = high`، `pom_quality = high`؛ ردیف‌های پرهزینهٔ CPU مثل `lod_scale`، `grass_lod`، `small_cull_threshold`، جمعیت و ترافیک دست‌نخورده‌اند.
+- **بازبینی دوبارهٔ FSR/FG:** همهٔ اصلاحات Core 2/4 (fit ورودی FSR 4، ماسک‌های FSR 4، HUDless پیش‌فرض، reset تاریخچه پس از توقف، reset context تازهٔ FG، کپی‌های MV به اندازهٔ ناحیهٔ مصرفی، descriptionهای fit شده، اعتبارسنجی `unfit_vectors`، trim استخر/رینگ و لاگ مسیر FSR 3.1) در سورس بررسی شدند؛ باگ قطعی جدیدی که تغییر پرریسک لازم داشته باشد پیدا نشد و پروفایل جدید ردیف‌های FSR/FG را تغییر نمی‌دهد. جزئیات کامل، جدول نگاشت ایده‌ها از Cyberpunk 2077 و Modern Warfare و محدودیت‌های اندازه‌گیری در [QUALITY-RDNA2.md](QUALITY-RDNA2.md) است.
+- **انتشار کامل:** بستهٔ نصب Core 10 همراه `release-info.json`، آرشیو کامل سورس موتور پچ‌شده (`cyberpunk-rdna2-source-v3.1.1-core10.zip`)، `SHA256SUMS.txt` و مستندات کامل در GitHub Releases و مخزن پروژه منتشر می‌شود. راهنمای Core 9 در [BENCHMARK-RECOVERY-UPDATES.md](BENCHMARK-RECOVERY-UPDATES.md) است.
+
+## تغییرات Core 9 (بکاپ خودکار زمان‌بندی‌شده با نگهداری محدود — حفظ‌شده)
 
 - **بخش Automatic backup در تب Recovery:** بازهٔ زمانی بین **۱ / ۳ / ۷ روز** (پیش‌فرض ۳ روز) با انتخاب‌گر `< >` انتخاب می‌شود و در `config.json` لانچر با کلید `autoBackupDays` ذخیره می‌شود.
 - **اجرای خودکار:** در شروع لانچر یا پایان اجرای بازی (Run game)، اگر هنوز بکاپ خودکاری نباشد یا بیش از بازهٔ انتخابی از آخرین بکاپ خودکار گذشته باشد، بکاپ کامل ZIP (سیوها/تنظیمات و کش شیدر) با نام `recovery-auto-<زمان>.zip` در `recovery\backups` ساخته می‌شود.
@@ -60,13 +70,13 @@
 
 ### روش ۱: نصب در پوشهٔ جدید (پیشنهادی)
 
-1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core9.zip` را در یک پوشهٔ جدید استخراج کن.
+1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core10.zip` را در یک پوشهٔ جدید استخراج کن.
 2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ از داخل لانچر می‌توانی پوشهٔ بازی را تشخیص بدهی، پریست/تنظیمات را ذخیره کنی، کش شیدر را آماده کنی، بازی را اجرا کنی، در تب **Benchmark** با برچسب صحنه و حالت یک یا ۳ اجرای خودکار بنچمارک بگیری و پریست پیشنهادی را اعمال کنی، در تب **Recovery** بکاپ کامل/نسخهٔ سالم بگیر یا کرش را بررسی کنی و در تب **Updates** به‌روزرسانی را از GitHub Releases بررسی/دانلود و با **Install update** نصب کنی. اجرای مستقیم با `RUN-CYBERPUNK-RDNA2.cmd`، `PLAY.cmd` یا `PLAY-RT-*.cmd` هم مثل قبل کار می‌کند.
 3. بازی و سیوها از مسیرهای قبلی `%LOCALAPPDATA%\VIctoryBogdy\data\7952987A\` خوانده می‌شوند و کش قبلی دست‌نخورده می‌ماند. اگر مسیر بازی را قبلاً در launcher ثبت کرده‌ای، همان استفاده می‌شود.
 
 ### روش ۲: به‌روزرسانی در همان پوشهٔ نصب
 
-برای به‌روزرسانی Core 8 به Core 9، بستهٔ جدید را در همان پوشه استخراج کن (یا فایل‌های زیر را جایگزین کن):
+برای به‌روزرسانی Core 9 به Core 10، بستهٔ جدید را در همان پوشه استخراج کن (یا فایل‌های زیر را جایگزین کن):
 
 - `victory-amd.exe`
 - `build-info.json`
@@ -74,9 +84,9 @@
 - پوشه‌های `shader-replace` و `shader-replace-amd`
 - `cyberpunk-rdna2-launcher.exe`، `cyberpunk-rdna2-launcher.ps1`، `CYBERPUNK-RDNA2-LAUNCHER.cmd` و پوشهٔ `launcher\`
 - `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` و پوشهٔ `mods\BogdyMenu\themes\cyberpunk-rdna2\`
-- مستندات جدید از جمله `BENCHMARK-RECOVERY-UPDATES.md`
+- مستندات جدید از جمله `QUALITY-RDNA2.md` و `BENCHMARK-RECOVERY-UPDATES.md`
 
-قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار (یا از دکمهٔ **Save healthy snapshot** در تب Recovery لانچر Core 9 استفاده کن). پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند. نتیجه‌های بنچمارک و خلاصه‌های چند اجرا در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` دست‌نخورده می‌مانند.
+قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار (یا از دکمهٔ **Save healthy snapshot** در تب Recovery لانچر Core 10 استفاده کن). پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند. نتیجه‌های بنچمارک و خلاصه‌های چند اجرا در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` دست‌نخورده می‌مانند.
 
 > اولین اجرا ممکن است چند شیدر را دوباره آماده کند؛ این کار کش قبلی را پاک نمی‌کند و فقط ورودی‌های جدید را کنار آن می‌سازد. برای برگشت به فایل `ROLLBACK.md` داخل بسته مراجعه کن.
 
@@ -98,12 +108,13 @@
 | `BOGDY_RT_SERIAL_BUILDS` | روشن در پریست‌ها | ساخت BVH به‌صورت سری برای پایداری RX 6800 XT؛ `0` خاموش. |
 | `BOGDY_TITLE_DENOISERS` | پریست RT | `histories` در series-s، `on` در ps5/ps5-pro، `0` خاموشی کامل، `reflections` فقط فیلترها. |
 | `BOGDY_SPLASH` | `on` | نمایش صفحهٔ شروع cyberpunk-rdna2؛ `0` آن را خاموش می‌کند (`start_picture = off` هم کار می‌کند). |
+| `rdna2_quality` (سوییچ `BOGDY_RDNA2_QUALITY` / `VICTORY_FORCE_RDNA2_QUALITY`) | `auto` | پروفایل کیفیت RDNA 2 (چهره/آب/سایه/ساختمان) روی RX 6000 با ۱۲ GiB+؛ `off` خاموش، `on` اجباری روی AMD. |
 | `BOGDY_PERF_OVERLAY` | خاموش | F9؛ `1`/`full` پنل کامل، `mini` پنل کوچک. |
 
 ## نکته‌ها
 
 - **لانچر، بنچمارک و بازیابی:** راهنمای کامل لانچر، جدول پریست‌ها، مسیر بکاپ‌ها و تم پیش‌فرض `cyberpunk-rdna2` در [LAUNCHER.md](LAUNCHER.md) و راهنمای تب‌های بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای چندگانه، منابع سنسورها، آستانه‌های پیشنهاد پریست و محدودیت‌ها در [BENCHMARK-RECOVERY-UPDATES.md](BENCHMARK-RECOVERY-UPDATES.md) است. لانچر فقط `settings.ini` بازی را با بکاپ ویرایش می‌کند و کش/سیو/مسیرها را تغییر نمی‌دهد؛ بکاپ کامل/بازگردانی/رول‌بک فقط با دکمه‌های صریح تب Recovery انجام می‌شوند.
-- **دربارهٔ اندازه‌گیری:** هیچ RX 6800 XT فیزیکی/ویندوز واقعی در محیط ساخت در دسترس نبود؛ بنابراین FPS و VRAM واقعی و مقادیر دما/مصرف برق بنچمارک هنوز روی سخت‌افزار اندازه‌گیری نشده‌اند و ممکن است برخی سنسورها روی برخی سیستم‌ها `N/A` باشند. جدول‌های «برآورد» در `RT-PRESETS.md` و `FSR-FG-RDNA2.md` شفاف برچسب‌گذاری شده‌اند. تست‌های واحد، SelfTest لانچر (شامل تست‌های جدید بنچمارک/کرش/بکاپ/رول‌بک/به‌روزرسانی) و بیلد ویندوزی CI اجرا می‌شوند.
+- **دربارهٔ اندازه‌گیری:** هیچ RX 6800 XT فیزیکی/ویندوز واقعی در محیط ساخت در دسترس نبود؛ بنابراین FPS و VRAM واقعی، بهبود بصری پروفایل RDNA 2 (سایهٔ برگ، چهره، آب، ساختمان) و مقادیر دما/مصرف برق بنچمارک هنوز روی سخت‌افزار اندازه‌گیری نشده‌اند و ممکن است برخی سنسورها روی برخی سیستم‌ها `N/A` باشند. جدول‌های «برآورد» در `RT-PRESETS.md`، `FSR-FG-RDNA2.md` و `QUALITY-RDNA2.md` شفاف برچسب‌گذاری شده‌اند. تست‌های واحد، SelfTest لانچر (شامل تست‌های جدید بنچمارک/کرش/بکاپ/رول‌بک/به‌روزرسانی) و بیلد ویندوزی CI اجرا می‌شوند.
 - پریست‌های RT فقط با انتخاب صریح `series-s` / `ps5` / `ps5-pro` فعال می‌شوند؛ `ray_tracing = full` دقیقاً همان رفتار قبلی را دارد.
 - Frame Generation روی RX 6800 XT از مسیر FSR 3.1 frame interpolation استفاده می‌کند، چون FSR 4 FG بومی فقط روی RX 9000 است؛ این مسیر در لاگ و `FSR-FG-RDNA2.md` مستند شده و `BOGDY_FSR_FG_PROXY=0` (pacer لایه) مسیر پایدار آن است.
 - لوگوی این بیلد بر اساس تصویر ارسالی کاربر به‌صورت گرافیک نئونی بازسازی شده است. اگر PNG اصلی را داخل پروژه بگذاری، همان را می‌توان جایگزین کرد.

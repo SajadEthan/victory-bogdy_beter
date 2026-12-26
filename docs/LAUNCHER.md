@@ -9,7 +9,7 @@
 - `cyberpunk-rdna2-launcher.ps1` — خود لانچر (WPF، رابط فارسی/انگلیسی، پس‌زمینهٔ متحرک شهر نئونی).
 - `launcher/lang/en.json` و `launcher/lang/fa.json` — متن‌های رابط انگلیسی و فارسی.
 - `launcher/assets/` — لوگوی نئونی V با نخل و خط آسمان شهر + نوشتهٔ `CYBERPUNK-RDNA2`، آیکون ico، بنر شهر نئونی، پلاک انتخاب نئونی و پس‌زمینهٔ شهری. این تصاویر در بیلد از روی نشان ارسالی بازسازی می‌شوند (`brand/make_launcher_assets.py`).
-- تم F10 در `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` همراه با پوشهٔ `cyberpunk-rdna2\` (لوگو، بنر، پس‌زمینه، پلاک انتخاب).
+- تم F10 در `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` (مطابق `menu_theme.rs` و ساختار بستهٔ اصلی بوجدی؛ پوشهٔ قدیمی `mods\BogdyMunu` هم در صورت وجود پشتیبانی می‌شود) همراه با پوشهٔ `cyberpunk-rdna2\` (لوگو، بنر، پس‌زمینه، پلاک انتخاب).
 
 ## اجرای لانچر
 

@@ -1,0 +1,143 @@
+name: cyberpunk-rdna2 core 11 launcher hotfix
+
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/repair-core11-package.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cyberpunk-rdna2-repair-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow and numpy
+        shell: pwsh
+        run: python -m pip install --disable-pip-version-check pillow numpy
+
+      - name: Draw launcher assets
+        shell: pwsh
+        run: python brand\make_launcher_assets.py launcher
+
+      - name: Run launcher self-test (Windows PowerShell 5.1, STA)
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Rebuild Core 11 package with fixed launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-StrictMode -Version Latest
+          $repo = (Get-Location).Path
+          $work = Join-Path $repo 'repair'
+          $old = Join-Path $work 'package'
+          $dist = Join-Path $work 'dist'
+          New-Item -ItemType Directory -Force -Path $old, $dist | Out-Null
+          $tag = 'cyberpunk-rdna2-core-11'
+          $pkgName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip'
+          $launcherName = 'cyberpunk-rdna2-launcher-standalone-core11.zip'
+          $base = 'https://github.com/SajadEthan/victory-bogdy_beter/releases/download/' + $tag + '/'
+          $headers = @{ 'User-Agent' = 'cyberpunk-rdna2-repair' }
+          $oldPkg = Join-Path $work 'old-package.zip'
+          $downloaded = $false
+          for ($attempt = 1; $attempt -le 3 -and -not $downloaded; $attempt++) {
+            try {
+              Invoke-WebRequest -Uri ($base + $pkgName) -OutFile $oldPkg -UseBasicParsing -Headers $headers -TimeoutSec 600
+              if (Test-Path -LiteralPath $oldPkg -PathType Leaf) { $downloaded = $true }
+            } catch {
+              if (Test-Path -LiteralPath $oldPkg) { Remove-Item -LiteralPath $oldPkg -Force -ErrorAction SilentlyContinue }
+              Start-Sleep -Seconds (5 * $attempt)
+            }
+          }
+          if (-not $downloaded) { throw 'Could not download the published Core 11 package.' }
+          Invoke-WebRequest -Uri ($base + 'SHA256SUMS.txt') -OutFile (Join-Path $dist 'SHA256SUMS.txt') -UseBasicParsing -Headers $headers -TimeoutSec 120
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($oldPkg, $old)
+          $launcherSrc = Join-Path $repo 'launcher'
+          foreach ($item in 'cyberpunk-rdna2-launcher.ps1', 'CYBERPUNK-RDNA2-LAUNCHER.cmd') {
+            Copy-Item -LiteralPath (Join-Path $launcherSrc $item) -Destination (Join-Path $old $item) -Force
+          }
+          foreach ($sub in 'assets', 'lang', 'theme') {
+            $to = Join-Path $old ('launcher\' + $sub)
+            if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $launcherSrc $sub) -Destination $to -Recurse -Force
+          }
+          $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
+          if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'csc.exe (.NET Framework 4.x) was not found.' }
+          $exe = Join-Path $old 'cyberpunk-rdna2-launcher.exe'
+          & $csc /nologo /target:winexe /r:System.dll "/win32icon:$(Join-Path $launcherSrc 'assets\icon.ico')" "/out:$exe" (Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.cs')
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher stub did not compile.' }
+          foreach ($doc in 'CYBERPUNK-RDNA2-README.md', 'QUALITY-RDNA2.md', 'LAUNCHER.md', 'BENCHMARK-RECOVERY-UPDATES.md', 'FSR-FG-RDNA2.md', 'RT-PRESETS.md', 'ROLLBACK.md', 'TEST-REPORT.md') {
+            Copy-Item -LiteralPath (Join-Path $repo ('docs\' + $doc)) -Destination (Join-Path $old $doc) -Force
+          }
+          $pkg = Join-Path $dist $pkgName
+          [IO.Compression.ZipFile]::CreateFromDirectory($old, $pkg, [IO.Compression.CompressionLevel]::Optimal, $false)
+          $stage = Join-Path $work 'launcher-stage'
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          foreach ($item in 'cyberpunk-rdna2-launcher.exe', 'cyberpunk-rdna2-launcher.ps1', 'CYBERPUNK-RDNA2-LAUNCHER.cmd') {
+            Copy-Item -LiteralPath (Join-Path $old $item) -Destination (Join-Path $stage $item) -Force
+          }
+          foreach ($sub in 'assets', 'lang', 'theme') {
+            $to = Join-Path $stage ('launcher\' + $sub)
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
+            Copy-Item -LiteralPath (Join-Path $old ('launcher\' + $sub)) -Destination $to -Recurse -Force
+          }
+          $info = [ordered]@{
+            tag = $tag; version = 'Core 11'; brand = 'cyberpunk-rdna2'; engine = '3.1.1';
+            launcher_archive = $launcherName; package = $pkgName; commit = '${{ github.sha }}'
+          }
+          [IO.File]::WriteAllText((Join-Path $stage 'release-info.json'), ($info | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+          $launcherZip = Join-Path $dist $launcherName
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage, $launcherZip, [IO.Compression.CompressionLevel]::Optimal, $false)
+          function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+          $pkgSha = Get-Sha $pkg
+          $launcherSha = Get-Sha $launcherZip
+          $sumsPath = Join-Path $dist 'SHA256SUMS.txt'
+          $kept = @()
+          foreach ($line in ([IO.File]::ReadAllLines($sumsPath))) {
+            $t = $line.Trim()
+            if (-not $t) { continue }
+            if ($t -match ('\s' + [regex]::Escape($pkgName) + '$')) { continue }
+            if ($t -match ('\s' + [regex]::Escape($launcherName) + '$')) { continue }
+            $kept += $t
+          }
+          $sums = @()
+          $sums += ($pkgSha + '  ' + $pkgName)
+          $sums += ($launcherSha + '  ' + $launcherName)
+          $sums += $kept
+          [IO.File]::WriteAllLines($sumsPath, $sums, [Text.Encoding]::ASCII)
+          if (-not ([IO.File]::ReadAllText((Join-Path $old 'cyberpunk-rdna2-launcher.ps1')) -match 'Style.Triggers')) { throw 'fixed launcher script missing in package.' }
+          Write-Output "PACKAGE_SHA256=$pkgSha"
+          Write-Output "LAUNCHER_SHA256=$launcherSha"
+
+      - name: Upload repaired release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = 'cyberpunk-rdna2-core-11'
+          $pkg = 'repair\dist\cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip'
+          $launcher = 'repair\dist\cyberpunk-rdna2-launcher-standalone-core11.zip'
+          $sums = 'repair\dist\SHA256SUMS.txt'
+          gh release upload $tag $pkg $launcher $sums --clobber
+          $launcherTag = 'cyberpunk-rdna2-launcher-standalone'
+          gh release upload $launcherTag $launcher --clobber

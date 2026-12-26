@@ -6,7 +6,7 @@
 
 - **لانچر دسکتاپ `cyberpunk-rdna2`:** فایل `cyberpunk-rdna2-launcher.exe` (و جایگزین `CYBERPUNK-RDNA2-LAUNCHER.cmd`) با نام، عنوان پنجره، آیکون و لوگوی یکسان `cyberpunk-rdna2`، ظاهر سایبرپانک با پالت مشکی/سرخابی-بنفش نئونی/صورتی گرم، پس‌زمینهٔ متحرک شهر نئونی، انیمیشن‌ها و کنترل‌های دیجیتال. رابط کامل **فارسی و انگلیسی** (راست‌به‌چپ در فارسی) دارد.
 - **امکانات لانچر:** تشخیص پوشهٔ بازی (از تنظیمات قبلی، `game-folder.txt`، `VICTORY_GAME_DIR`، لانچر رسمی و مسیرهای رایج + انتخاب دستی)، سه پریست **Xbox Series S / PS5 / PS5 Pro**، انتخاب **FSR/XeSS** و **Frame Generation** (`2x`/تولیدکننده، HUDless)، تنظیمات **RT و کیفیت** (`ray_tracing`, `image_preset`, `texture_detail`, `motion_blur`, `anisotropy`, `upscaler_mode`, `upscaler_sharpening`)، **بکاپ و بازگردانی `settings.ini`**، **آماده‌سازی ایمن کش شیدر** (بدون پاک‌کردن کش قبلی) و **اجرای بازی**.
-- **تم کامل و پیش‌فرض منوی F10 با نام `cyberpunk-rdna2`:** پالت مشکی/بنفش با نئون سرخابی/صورتی/فیروزه‌ای، پنل‌های شیشه‌ای، قاب و glow نئونی، پلاک انتخاب شیشه‌ای، لوگوی V نئونی با نخل و خط آسمان شهر، بنر شهر نئونی، باران نئونی و انیمیشن‌ها؛ همهٔ گزینه‌های Bogdy Menu با این تم نمایش داده می‌شوند. تم در `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` است و برای نصب‌های جدید پیش‌فرض می‌شود؛ اگر تم دیگری انتخاب کرده باشی، دست‌نخورده می‌ماند. جزئیات کامل در [LAUNCHER.md](LAUNCHER.md).
+- **تم کامل و پیش‌فرض منوی F10 با نام `cyberpunk-rdna2`:** پالت مشکی/بنفش با نئون سرخابی/صورتی/فیروزه‌ای، پنل‌های شیشه‌ای، قاب و glow نئونی، پلاک انتخاب شیشه‌ای، لوگوی V نئونی با نخل و خط آسمان شهر، بنر شهر نئونی، باران نئونی و انیمیشن‌ها؛ همهٔ گزینه‌های Bogdy Menu با این تم نمایش داده می‌شوند. تم در `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` است و برای نصب‌های جدید پیش‌فرض می‌شود؛ اگر تم دیگری انتخاب کرده باشی، دست‌نخورده می‌ماند. جزئیات کامل در [LAUNCHER.md](LAUNCHER.md).
 - **حفظ مسیرها و لایسنس:** لانچر مسیر نصب، سیوها، کش شیدر و `DataDirectory`/`CacheDirectory` را تغییر نمی‌دهد، قبل از هر تغییر در `settings.ini` بکاپ می‌گیرد و شناسه‌های `BOGDY_*`، نام `victory-amd.exe` و لایسنس‌ها دست‌نخورده‌اند.
 
 ## تغییرات Core 4 (حفظ‌شده)
@@ -39,7 +39,7 @@
 - `build-info.json`
 - پوشه‌های `shader-replace` و `shader-replace-amd`
 - `cyberpunk-rdna2-launcher.exe`، `cyberpunk-rdna2-launcher.ps1`، `CYBERPUNK-RDNA2-LAUNCHER.cmd` و پوشهٔ `launcher\`
-- `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` و پوشهٔ `mods\BogdyMunu\themes\cyberpunk-rdna2\`
+- `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` و پوشهٔ `mods\BogdyMenu\themes\cyberpunk-rdna2\`
 
 قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار. پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند.
 

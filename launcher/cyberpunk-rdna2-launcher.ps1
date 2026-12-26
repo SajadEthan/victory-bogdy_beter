@@ -269,45 +269,60 @@ function Restore-SettingsFile([string]$SettingsPath, [string]$BackupFile, [strin
 }
 
 function Initialize-CyberTheme([string]$LauncherRoot) {
-    $mods = Join-Path $LauncherRoot 'mods\BogdyMunu'
-    $theme = Join-Path $mods 'themes\cyberpunk-rdna2.ini'
-    $settings = Join-Path $mods 'settings.ini'
-    if (-not (Test-Path -LiteralPath $theme -PathType Leaf) -or -not (Test-Path -LiteralPath $settings -PathType Leaf)) {
-        return 'missing'
+    $folders = @()
+    foreach ($name in @('BogdyMenu', 'BogdyMunu')) {
+        $candidate = Join-Path $LauncherRoot ('mods\' + $name)
+        if (Test-Path -LiteralPath $candidate -PathType Container) { $folders += $candidate }
     }
-    $vals = Read-IniValues $settings
-    $current = ''
-    if ($vals.ContainsKey('theme_file')) { $current = [string]$vals['theme_file'] }
-    if ($current -eq 'cyberpunk-rdna2.ini') { return 'already' }
-    if ($current -ne '' -and $current -ne 'bogdy_neon_rosa.ini') { return 'kept' }
-    $text = [IO.File]::ReadAllText($settings)
-    $lines = $text -split "`n"
-    $updated = $false
-    for ($i = 0; $i -lt $lines.Length; $i++) {
-        $line = $lines[$i]
-        $hadCr = $line.EndsWith("`r")
-        $plain = if ($hadCr) { $line.Substring(0, $line.Length - 1) } else { $line }
-        if ($plain.Trim() -match '^theme_file\s*=') {
-            $lines[$i] = 'theme_file=cyberpunk-rdna2.ini' + $(if ($hadCr) { "`r" } else { '' })
-            $updated = $true
+    $result = 'missing'
+    foreach ($mods in $folders) {
+        $theme = Join-Path $mods 'themes\cyberpunk-rdna2.ini'
+        $settings = Join-Path $mods 'settings.ini'
+        if (-not (Test-Path -LiteralPath $theme -PathType Leaf) -or -not (Test-Path -LiteralPath $settings -PathType Leaf)) {
+            continue
         }
-    }
-    if (-not $updated) {
-        if ($lines.Length -gt 0 -and $lines[$lines.Length - 1] -eq '') {
-            $lines[$lines.Length - 1] = 'theme_file=cyberpunk-rdna2.ini' + "`r"
-        } else {
-            $extra = @('theme_file=cyberpunk-rdna2.ini' + "`r", '')
-            $lines = $lines + $extra
+        $vals = Read-IniValues $settings
+        $current = ''
+        if ($vals.ContainsKey('theme_file')) { $current = [string]$vals['theme_file'] }
+        if ($current -eq 'cyberpunk-rdna2.ini') {
+            if ($result -eq 'missing') { $result = 'already' }
+            continue
         }
+        if ($current -ne '' -and $current -ne 'bogdy_neon_rosa.ini') {
+            if ($result -eq 'missing') { $result = 'kept' }
+            continue
+        }
+        $text = [IO.File]::ReadAllText($settings)
+        $lines = $text -split "`n"
+        $updated = $false
+        for ($i = 0; $i -lt $lines.Length; $i++) {
+            $line = $lines[$i]
+            $hadCr = $line.EndsWith("`r")
+            $plain = if ($hadCr) { $line.Substring(0, $line.Length - 1) } else { $line }
+            if ($plain.Trim() -match '^theme_file\s*=') {
+                $cr = if ($hadCr) { "`r" } else { '' }
+                $lines[$i] = 'theme_file=cyberpunk-rdna2.ini' + $cr
+                $updated = $true
+            }
+        }
+        if (-not $updated) {
+            if ($lines.Length -gt 0 -and $lines[$lines.Length - 1] -eq '') {
+                $lines[$lines.Length - 1] = 'theme_file=cyberpunk-rdna2.ini' + "`r"
+            } else {
+                $extra = @('theme_file=cyberpunk-rdna2.ini' + "`r", '')
+                $lines = $lines + $extra
+            }
+        }
+        $backup = "$settings.bak-cyberpunk-rdna2"
+        if (-not (Test-Path -LiteralPath $backup)) {
+            Copy-Item -LiteralPath $settings -Destination $backup -Force
+        }
+        $tmp = "$settings.cyberpunk.tmp"
+        [IO.File]::WriteAllText($tmp, ($lines -join "`n"), [Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath $tmp -Destination $settings -Force
+        $result = 'applied'
     }
-    $backup = "$settings.bak-cyberpunk-rdna2"
-    if (-not (Test-Path -LiteralPath $backup)) {
-        Copy-Item -LiteralPath $settings -Destination $backup -Force
-    }
-    $tmp = "$settings.cyberpunk.tmp"
-    [IO.File]::WriteAllText($tmp, ($lines -join "`n"), [Text.UTF8Encoding]::new($false))
-    Move-Item -LiteralPath $tmp -Destination $settings -Force
-    return 'applied'
+    return $result
 }
 
 function Find-PwshPath([string]$LauncherRoot) {
@@ -506,7 +521,7 @@ function Invoke-SelfTest {
         }
 
         $themeRoot = Join-Path $tempBase 'theme-root'
-        $mods = Join-Path $themeRoot 'mods\BogdyMunu'
+        $mods = Join-Path $themeRoot 'mods\BogdyMenu'
         New-Item -ItemType Directory -Force -Path (Join-Path $mods 'themes') | Out-Null
         [IO.File]::WriteAllText((Join-Path $mods 'themes\cyberpunk-rdna2.ini'), $themeText)
         [IO.File]::WriteAllText((Join-Path $mods 'settings.ini'), "language=en-US`r`ntheme_file=bogdy_neon_rosa.ini`r`n")
@@ -515,6 +530,12 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $themeRoot) -ne 'already') { throw 'theme default idempotent' }
         [IO.File]::WriteAllText((Join-Path $mods 'settings.ini'), "theme_file=midnight_gold.ini`r`n")
         if ((Initialize-CyberTheme $themeRoot) -ne 'kept') { throw 'chosen theme overwritten' }
+        $legacyRoot = Join-Path $tempBase 'theme-legacy'
+        $legacyMods = Join-Path $legacyRoot 'mods\BogdyMunu'
+        New-Item -ItemType Directory -Force -Path (Join-Path $legacyMods 'themes') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $legacyMods 'themes\cyberpunk-rdna2.ini'), $themeText)
+        [IO.File]::WriteAllText((Join-Path $legacyMods 'settings.ini'), "theme_file=bogdy_neon_rosa.ini`r`n")
+        if ((Initialize-CyberTheme $legacyRoot) -ne 'applied') { throw 'legacy theme folder fallback' }
 
         Write-Host 'cyberpunk-rdna2 launcher self-test OK'
     } finally {

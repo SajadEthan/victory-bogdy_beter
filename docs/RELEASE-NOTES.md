@@ -18,7 +18,7 @@ Fifth installable build for the RX 6800 XT (RDNA 2) profile. It keeps the Core 1
   - **Safe shader cache prepare:** runs `scripts\PREPARE_AMD.ps1 -GameDirectory ...` (existing cache preserved; uses the official start dependencies if PowerShell 7 is not installed).
   - **Run game:** runs `scripts\PLAY_AMD.ps1 -GameDirectory ...` without custom data/cache paths, so existing install paths, saves, `settings.ini` and shader cache remain untouched.
 - **Complete default F10 Bogdy Menu theme `cyberpunk-rdna2`:**
-  - Installed at `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` with its logo/banner/background/selection images under `mods\BogdyMunu\themes\cyberpunk-rdna2\`.
+  - Installed at `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` with its logo/banner/background/selection images under `mods\BogdyMenu\themes\cyberpunk-rdna2\` (matching the engine's `menu_theme.rs` and the original package layout; a legacy `mods\BogdyMunu` folder is also handled if present).
   - Same neon palette, frosted glass panels/description, glowing frame, neon selection plate, new logo/banner, rain particles, 30 fps animation, smooth selection/open fades; every Bogdy Menu option and page stays visible.
   - Set as the shipped default for new packages (and by the launcher when the current theme is still the old `bogdy_neon_rosa.ini` default, with a `settings.ini.bak-cyberpunk-rdna2` backup); a player-chosen theme is never overwritten.
 - **Core 2–4 kept:** FSR 4.1.2 input fit and mask defaults, HUDless default on AMD, temporal pause reset, FG input sizing/copies, pool/ring trim, FSR 3.1 FG fallback documentation, RDNA 2 LOD depth-reject tree shaders, descriptor-slot in-flight hold, three RX 6800 XT RT presets.

@@ -100,14 +100,23 @@ $launcherExe = Join-Path $package 'cyberpunk-rdna2-launcher.exe'
 if ($LASTEXITCODE -ne 0) { throw 'The cyberpunk-rdna2 launcher stub did not compile.' }
 if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher .exe is missing.' }
 
-$themesDir = Join-Path $package 'mods\BogdyMunu\themes'
-if (Test-Path -LiteralPath $themesDir -PathType Container) {
+$menuFolders = @()
+foreach ($rel in @('mods\BogdyMenu', 'mods\BogdyMunu')) {
+    $candidate = Join-Path $package $rel
+    if (Test-Path -LiteralPath $candidate -PathType Container) { $menuFolders += $candidate }
+}
+if ($menuFolders.Count -eq 0) {
+    throw 'The base package has no Bogdy Menu folder (mods\BogdyMenu).'
+}
+foreach ($menuFolder in $menuFolders) {
+    $themesDir = Join-Path $menuFolder 'themes'
+    New-Item -ItemType Directory -Force $themesDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $launcherSrc 'theme\cyberpunk-rdna2.ini') -Destination (Join-Path $themesDir 'cyberpunk-rdna2.ini') -Force
     $themeDir = Join-Path $themesDir 'cyberpunk-rdna2'
     if (Test-Path -LiteralPath $themeDir) { Remove-Item -LiteralPath $themeDir -Recurse -Force }
     New-Item -ItemType Directory -Force $themeDir | Out-Null
     Copy-Item -Path (Join-Path $launcherSrc 'theme\cyberpunk-rdna2\*') -Destination $themeDir -Force
-    $modSettings = Join-Path $package 'mods\BogdyMunu\settings.ini'
+    $modSettings = Join-Path $menuFolder 'settings.ini'
     if (Test-Path -LiteralPath $modSettings -PathType Leaf) {
         $text = [IO.File]::ReadAllText($modSettings)
         $lines = $text -split "`n"
@@ -141,6 +150,7 @@ if (Test-Path -LiteralPath $themesDir -PathType Container) {
             [IO.File]::WriteAllText($modSettings, ($lines -join "`n"), [Text.UTF8Encoding]::new($false))
         }
     }
+    Write-Host "Bogdy Menu theme installed in $menuFolder"
 }
 
 # Lightweight launcher entries for the three RX 6800 XT RT presets. Each fixes

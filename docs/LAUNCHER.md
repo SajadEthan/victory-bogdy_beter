@@ -9,7 +9,7 @@
 - `cyberpunk-rdna2-launcher.ps1` — خود لانچر (WPF، رابط فارسی/انگلیسی، پس‌زمینهٔ متحرک شهر نئونی).
 - `launcher/lang/en.json` و `launcher/lang/fa.json` — متن‌های رابط انگلیسی و فارسی.
 - `launcher/assets/` — لوگوی نئونی V با نخل و خط آسمان شهر + نوشتهٔ `CYBERPUNK-RDNA2`، آیکون ico، بنر شهر نئونی، پلاک انتخاب نئونی و پس‌زمینهٔ شهری. این تصاویر در بیلد از روی نشان ارسالی بازسازی می‌شوند (`brand/make_launcher_assets.py`).
-- تم F10 در `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` همراه با پوشهٔ `cyberpunk-rdna2\` (لوگو، بنر، پس‌زمینه، پلاک انتخاب).
+- تم F10 در `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` همراه با پوشهٔ `cyberpunk-rdna2\` (لوگو، بنر، پس‌زمینه، پلاک انتخاب).
 
 ## اجرای لانچر
 
@@ -51,17 +51,17 @@
 
 ## تم منوی F10: `cyberpunk-rdna2`
 
-تم کامل و پیش‌فرض منوی F10 (Bogdy Menu) با نام `cyberpunk-rdna2` در `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` نصب می‌شود و همهٔ گزینه‌ها و صفحات Bogdy Menu (تنظیمات، ظاهر، Theme Studio، Keybindings، Addons و...) را با همان تم نشان می‌دهد؛ هیچ گزینه‌ای پنهان یا حذف نشده است.
+تم کامل و پیش‌فرض منوی F10 (Bogdy Menu) با نام `cyberpunk-rdna2` در `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` نصب می‌شود و همهٔ گزینه‌ها و صفحات Bogdy Menu (تنظیمات، ظاهر، Theme Studio، Keybindings، Addons و...) را با همان تم نشان می‌دهد؛ هیچ گزینه‌ای پنهان یا حذف نشده است.
 
 - **پالت:** زمینهٔ مشکی/بنفش تیره (`#08040F`, `#120820`)، سرخابی نئونی (`#FF2EA6`)، بنفش (`#A85CFF`)، صورتی گرم (`#FF6B9E`) و فیروزه‌ای (`#5CE8FF`).
 - **شیشه‌ای و نئون:** پنل‌ها و کادر توضیحات با شفافیت و بلور تیره (`panel_top/panel_bottom`, `desc_color`, `menu_color`, `backdrop_color`)، حاشیه و glow نئونی دور منو، ردیف انتخاب‌شده با پلاک شیشه‌ای نئونی (`selection_image = cyberpunk-rdna2\select.png`)، سوییچ/اسلایدر/لیست/نشان‌ها/اسکرول‌بار/نوتیفیکیشن/جعبهٔ جست‌وجو با همان پالت.
 - **لوگو و بنر:** `logo_image = cyberpunk-rdna2\logo.png` (نشان V نئونی با نخل و خط آسمان شهر و نوشتهٔ `CYBERPUNK-RDNA2`) و `banner_image = cyberpunk-rdna2\banner.jpg` (شهر نئونی با خورشید و نخل). `show_site = 0` تا برند قدیمی در بنر نباشد؛ `show_version = 1`.
 - **انیمیشن:** باران نئونی روی صفحه (`particles = rain`, `particle_area = screen`, `particle_count = 56`, `animation_fps = 30`)، انیمیشن نرم انتخاب (`selection_speed = 0.12`)، fade باز شدن (`open_fade = 0.16`) و پشتیبانی GIF. اگر در F10 گزینهٔ Theme Animations خاموش باشد، Bogdy Menu انیمیشن‌ها را خودش خاموش می‌کند.
-- **پیش‌فرض بودن:** بستهٔ Core 5 در `mods\BogdyMunu\settings.ini` مقدار `theme_file=cyberpunk-rdna2.ini` را (فقط وقتی تم قبلی `bogdy_neon_rosa.ini` یا خالی بوده) تنظیم می‌کند و از فایل قبلی بکاپ `settings.ini.bak-cyberpunk-rdna2` می‌گیرد. اگر بازیکن قبلاً تم دیگری انتخاب کرده باشد (`midnight_gold.ini` و...)، همان حفظ می‌شود. تم از داخل F10 → Settings → Appearance → Theme هم قابل انتخاب است. تم‌های دیگر مانند `victory_deluxe.ini` و `bogdy_neon_rosa.ini` دست‌نخورده می‌مانند.
+- **پیش‌فرض بودن:** بستهٔ Core 5 در `mods\BogdyMenu\settings.ini` مقدار `theme_file=cyberpunk-rdna2.ini` را (فقط وقتی تم قبلی `bogdy_neon_rosa.ini` یا خالی بوده) تنظیم می‌کند و از فایل قبلی بکاپ `settings.ini.bak-cyberpunk-rdna2` می‌گیرد. اگر بازیکن قبلاً تم دیگری انتخاب کرده باشد (`midnight_gold.ini` و...)، همان حفظ می‌شود. تم از داخل F10 → Settings → Appearance → Theme هم قابل انتخاب است. تم‌های دیگر مانند `victory_deluxe.ini` و `bogdy_neon_rosa.ini` دست‌نخورده می‌مانند.
 
 ## حفظ مسیرها، سیوها، کش و لایسنس
 
-- لانچر فقط می‌خواند/می‌نویسد: `settings.ini` بازی (با بکاپ)، `config.json` خودش، بکاپ‌ها و لاگ‌های خودش در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\`، و در صورت نیاز `theme_file` در `mods\BogdyMunu\settings.ini` (فقط اگر تم انتخابی هنوز پیش‌فرض قدیمی باشد، با بکاپ).
+- لانچر فقط می‌خواند/می‌نویسد: `settings.ini` بازی (با بکاپ)، `config.json` خودش، بکاپ‌ها و لاگ‌های خودش در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\`، و در صورت نیاز `theme_file` در `mods\BogdyMenu\settings.ini` (فقط اگر تم انتخابی هنوز پیش‌فرض قدیمی باشد، با بکاپ).
 - مسیر نصب، پوشهٔ سیو، کش شیدر (`%LOCALAPPDATA%\VIctoryBogdy\bogdy-cache` یا مسیر ثبت‌شده)، `DataDirectory` و `CacheDirectory` تغییر نمی‌کنند و هیچ‌جا پاک نمی‌شود.
 - شناسه‌های فنی `BOGDY_*`، نام `victory-amd.exe`، `game_scarlett_master.exe`، اسکریپت‌های `scripts\*` و لایسنس‌های موتور/افکت‌ها تغییر نکرده‌اند.
 - اگر خطایی در اجرای لانچر رخ دهد، در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log` و پنجرهٔ خطا ثبت می‌شود؛ نسخهٔ `.cmd` هم به‌عنوان جایگزین در بسته است.

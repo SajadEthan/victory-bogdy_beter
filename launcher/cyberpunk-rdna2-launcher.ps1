@@ -2238,7 +2238,7 @@ $script:ActivePanel = 'main'
 $script:Busy = $false
 $script:GitHubRepo = 'SajadEthan/victory-bogdy_beter'
 $script:ReleasesUrl = 'https://github.com/SajadEthan/victory-bogdy_beter/releases'
-$script:ReleaseApiUrl = 'https://api.github.com/repos/SajadEthan/victory-bogdy_beter/releases?per_page=10'
+$script:ReleaseApiUrl = 'https://api.github.com/repos/SajadEthan/victory-bogdy_beter/releases?per_page=30'
 
 function New-HexBrush([string]$Hex) {
     $converter = New-Object System.Windows.Media.BrushConverter

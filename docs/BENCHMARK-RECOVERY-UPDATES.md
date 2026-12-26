@@ -110,7 +110,7 @@
 
 - تب **Updates** به مخزن عمومی GitHub پروژه وصل است:
   - مخزن: `SajadEthan/victory-bogdy_beter`
-  - API: `https://api.github.com/repos/SajadEthan/victory-bogdy_beter/releases?per_page=10`
+  - API: `https://api.github.com/repos/SajadEthan/victory-bogdy_beter/releases?per_page=30`
   - صفحهٔ انتشارها: `https://github.com/SajadEthan/victory-bogdy_beter/releases`
 - **Check GitHub Releases** آخرین انتشار غیر draft را بر اساس شمارهٔ `core-N` در تگ انتخاب می‌کند (مثلاً `cyberpunk-rdna2-core-11`)، آن را با تگ نسخهٔ نصب‌شده در `release-info.json` (و در نبود آن `build-info.json` یا مقدار پیش‌فرض Core 11) مقایسه می‌کند و وضعیت را نشان می‌دهد: به‌روزرسانی موجود، همین نسخه، نسخهٔ نصب‌شده جدیدتر، یا تگ متفاوت.
 - اطلاعات آخرین انتشار (تگ، نام، تاریخ، نام و حجم فایل ZIP، SHA-256 و لینک صفحه) نمایش داده می‌شود. دکمهٔ **Open release page** صفحهٔ انتشار را در مرورگر باز می‌کند.

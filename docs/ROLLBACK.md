@@ -1,5 +1,33 @@
 # Rollback — cyberpunk-rdna2 Core
 
+## خاموش کردن سریع تغییرات Core 3 (پریست‌های RT)
+
+پریست‌های RT فقط با انتخاب `series-s`، `ps5` یا `ps5-pro` در ردیف `ray_tracing` فعال می‌شوند. برای برگشت به رفتار Core 2 کافی است در `settings.ini` بنویسی:
+
+```ini
+[picture]
+ray_tracing = full
+```
+
+یا فقط برای یک اجرا:
+
+```cmd
+set VICTORY_FORCE_RAY_TRACING=full
+CALL PLAY.cmd
+```
+
+اگر فقط می‌خواهی بخشی از تیونینگ میزبان را برگردانی:
+
+```cmd
+set BOGDY_RT_REFIT_EVERY=1
+set BOGDY_RT_POSITIONS_MB=512
+set BOGDY_RT_SERIAL_BUILDS=0
+set BOGDY_TITLE_DENOISERS=on
+CALL PLAY.cmd
+```
+
+این متغیرها بر پریست اولویت دارند و به کش، سیو یا فایل‌های نصب دست نمی‌زنند.
+
 ## اگر بسته را در پوشهٔ جدید نصب کرده‌ای
 
 کافی است پوشهٔ جدید را کنار بگذاری و نسخهٔ قبلی `victory-amd.exe` را با `PLAY.cmd` یا `JUGAR.cmd` قبلی اجرا کنی. سیوها، تنظیمات و کش در `%LOCALAPPDATA%\VIctoryBogdy\` هستند و با پاک کردن پوشهٔ بستهٔ جدید از بین نمی‌روند.

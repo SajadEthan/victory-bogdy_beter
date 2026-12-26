@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 2 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 3 (3.1.1)
 
 ## Scope
 
@@ -9,9 +9,64 @@ This cumulative build covers:
 - replacing the Victory/Bogdy start-picture branding with cyberpunk-rdna2;
 - applying the cyberpunk palette to the F9 performance panel and shared overlay palette;
 - Core 2: fixing the FSR 4.1.2 oversized-input/mask paths linked to black/corrupt transparent glass, and making the RDNA 2 LOD depth-reject tree shaders the default to remove tree LOD pop;
+- Core 3: three RX 6800 XT ray-tracing presets (`series-s`, `ps5`, `ps5-pro`) tuning BVH quality, refit rate, shadow resolution/sampling, title denoiser, VRAM use and frame budget, selectable in settings/F10, the generated launcher schema and packaged `PLAY-RT-*.cmd` launcher scripts;
 - packaging an installable Windows x64 (x86-64-v3) build with rollback instructions.
 
-RT preset tuning, FSR Frame Generation optimization, the launcher and the benchmark/update center remain on the roadmap.
+FSR Frame Generation optimization, the full cyberpunk launcher and the benchmark/update center remain on the roadmap.
+
+## Core 3: RX 6800 XT RT presets
+
+### What was added
+
+- `crates/bogdy-game/src/settings.rs`: new `Rdna2RtPreset` table (`RDNA2_RT_PRESETS`) and helpers `rdna2_rt_profile`, `rt_preset_text`, `rt_profile_owns`. The `ray_tracing` row now offers `series-s` (value 3), `ps5` (4) and `ps5-pro` (5) after `off`/`lite`/`full`.
+  - `series-s`: `bvh_quality` low, RT sun/local/distant/dynamic shadows low/off, shadow map quality medium, `ssro_sample_count` 2, `frame_rate` 60, `vram_target` 80%, host refit every 4 frames, 256 MiB positions pool, serial builds on, `BOGDY_TITLE_DENOISERS=histories`.
+  - `ps5`: `bvh_quality` high, RT distant lights/dynamic shadows on while RT sun/local stay low, shadow map quality high, `ssro_sample_count` 4, `frame_rate` 120, `vram_target` 88%, host refit every 2 frames, 512 MiB pool, serial builds on, full title denoiser (`on`).
+  - `ps5-pro`: `bvh_quality` ultra, RT sun medium and local low, RT distant/dynamic on, shadow map quality ultra, `ssro_sample_count` 8, `frame_rate` unlimited (240), `vram_target` 90%, host refit every frame, 1024 MiB pool, serial builds on, full title denoiser (`on`).
+- `crates/bogdy-game/src/preset_ps5.rs`: the PS5 quality preset and 3.1.1 "Highest quality" leave rows owned by an active RX 6800 XT RT profile alone (`rt_profile_owns`).
+- `crates/bogdy-hle/src/settings.rs`:
+  - `apply_rt_profile_defaults`: applies profile rows at startup where `settings.ini`/environment/launcher leave them at default; respects explicit player rows, leaves FPS mode's `local_shadow_quality` to FPS mode, and treats the shipped `frame_rate = unlimited` as the file's own default while a different player pick wins.
+  - `Target::RtPreset` host wiring: selects the profile's refit interval, positions pool and serial builds (`bogdy_gpu::rt_set_rdna2_profile`) and sets `BOGDY_TITLE_DENOISERS` through `bogdy_core::switches` (environment still wins). `off`/`lite`/`full` clear the profile tuning and behave as before.
+  - `apply_rt_preset`: returns profiles without overwriting their rows; a `BOGDY_RT=off` overruled host still forces its off values over profile RT fields unless the player explicitly wrote the row.
+- `crates/bogdy-gpu/src/rt.rs` + `crates/bogdy-gpu/src/lib.rs`: runtime profile tuning (`set_rdna2_profile`, `clear_rdna2_profile`, `rdna2_profile_tuning` re-exported as `rt_*`), read by `refit_every`, `pool_bytes` and `serial_builds` only when the corresponding `BOGDY_RT_*` environment variable is not set.
+- `apps/bogdy/src/run.rs` (applied by `tools/patch-upstream.py`): `BOGDY_TITLE_DENOISERS` is read through `bogdy_core::switches::var` (so settings.ini can set it) and the new `histories` mode patches only `denoiser_histories` while leaving the spatial reflection/shadow filters intact.
+- `tools/package-core.ps1`: Core 3 tag/archive name and generated `PLAY-RT-SERIES-S.cmd`, `PLAY-RT-PS5.cmd`, `PLAY-RT-PS5-PRO.cmd` launcher entries; `RT-PRESETS.md` is copied into the package.
+
+### Artifact / crash safety choices
+
+- `rt_local_shadows` stays `low` in all three presets to avoid the known blocky/glass/shadow artifacts from raising RT local shadows; only `ps5-pro` raises RT sun shadows to medium.
+- `reflection_quality`/`mirror_quality` are not touched (upstream crash reports around reflection changes; also excluded from the PS5 quality preset).
+- Since disabling the spatial reflection denoiser was measured upstream (PR #930) to cause car-window red/salmon artifacts and reflective-scene regressions, `series-s` disables only temporal histories (`histories`), while `ps5`/`ps5-pro` keep the full title denoiser.
+- Serial BVH builds are on in all presets (upstream RX 6800 XT `BuildRaytracingAccelerationStructure` mitigation).
+- Core 2 FSR 4 input-fit and mask fixes and the RDNA 2 LOD depth-reject tree shaders remain unchanged and active.
+
+### Measurements: FPS, quality and VRAM
+
+**Hardware measurement was not possible in this environment:** there is no physical RX 6800 XT/Windows desktop here, so real FPS and VRAM were not recorded. The following deterministic differences are verified by unit tests on the preset tables; the relative performance/VRAM effects are source-based estimates, clearly labelled in `RT-PRESETS.md`:
+
+| Metric | series-s | ps5 | ps5-pro |
+|---|---:|---:|---:|
+| BVH refit rate | 1 per 4 frames (15 per 60 frames) | 1 per 2 frames (30 per 60) | every frame (60 per 60) |
+| Positions pool cap | 256 MiB | 512 MiB | 1024 MiB |
+| `bvh_quality` | low | high | ultra |
+| RT sun / local / distant / dynamic | low / low / off / off | low / low / on / on | medium / low / on / on |
+| Shadow sampling (`ssro_sample_count`) | 2 | 4 | 8 |
+| VRAM target | 80% | 88% | 90% |
+| Frame budget | 60 | 120 | unlimited (240) |
+| Denoiser switch | `histories` | `on` | `on` |
+
+`RT-PRESETS.md` also contains the full row-by-row table, the estimated quality direction of each preset, and a repeatable measurement procedure for collecting real FPS/VRAM numbers on an RX 6800 XT.
+
+### Validation
+
+- `cargo test -p bogdy-game --lib settings::`, `preset_ps5::`, `highest::` — profile table validation (all rows exist and accept the values, values are distinct, refit/pool bounds, `rt_local_shadows` low in all presets) and PS5/Highest precedence.
+- `cargo test -p bogdy-hle --lib settings::rdna2_rt_profile_tests` and `settings::preset_ps5_tests` — profile application where rows are default, shipped `frame_rate=unlimited` handling, explicit row precedence, FPS mode interaction, PS5/Highest ownership, overruled `BOGDY_RT=off`, host tuning/denoiser switch wiring (child process, isolated environment).
+- `cargo test -p bogdy-gpu --lib rt::lite_tests` — profile host tuning readback and environment precedence.
+- Existing bogdy-gpu tests (`overlay::`, `descriptor::slothold`, `branding::`, `shader_replace::`, `fsr_inputs::`, `fsr_masks::`) still run.
+- The Windows CI build compiles the patched engine (`scripts/BUILD_AMD.ps1`) and packages the Core 3 ZIP.
+
+### Limit
+
+No physical RX 6800 XT run was available to measure actual FPS, VRAM or inspect glass/RT shadows under each preset. `PLAY-RT-*.cmd` and the F10/settings.ini rows select the presets, but hardware validation is still required; the environment overrides (`BOGDY_RT_REFIT_EVERY`, `BOGDY_RT_POSITIONS_MB`, `BOGDY_RT_SERIAL_BUILDS`, `BOGDY_TITLE_DENOISERS`) allow A/B testing without editing files.
 
 ## Core 2: Glass and tree changes
 
@@ -74,7 +129,7 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 
 ### Automated (GitHub Actions, windows-latest)
 
-- Runs `cargo test -p bogdy-gpu --lib` for the changed modules: all `overlay::` tests (theme, scene, card, perf, splash/art), `descriptor::slothold`, `branding::`, `shader_replace::`, `fsr_inputs::` and `fsr_masks::`.
+- Runs `cargo test -p bogdy-gpu --lib` for the changed modules: all `overlay::` tests (theme, scene, card, perf, splash/art), `descriptor::slothold`, `branding::`, `shader_replace::`, `fsr_inputs::`, `fsr_masks::` and `rt::lite_tests`; plus Core 3 preset tests in `bogdy-game` (`settings::`, `preset_ps5::`, `highest::`) and `bogdy-hle` (`settings::rdna2_rt_profile_tests`, `settings::preset_ps5_tests`).
 - The upstream `cargo test -p bogdy-gpu --lib` includes an existing `cardmem` test that assumes the AMD 88% target; on a non-AMD GitHub runner it fails without touching the changed code, so the CI step targets the modules changed here and records the full-suite result separately.
 - Builds `victory-amd.exe` with the repository's `scripts/BUILD_AMD.ps1` (amd profile, x86-64-v3). CI sets `CARGO_PROFILE_AMD_LTO=thin` and `CARGO_PROFILE_AMD_CODEGEN_UNITS=16` so the build fits the hosted runner; local release builds keep the upstream fat-LTO profile by running the script without those variables.
 - Packages the official 3.1.1 runtime files with the new engine binary and shaders.
@@ -85,14 +140,20 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 
 ### Not tested here
 
-- No physical RX 6800 XT / Windows desktop is available in this environment. Actual frame rate, VRAM behaviour, the Lucia transition, and visual inspection of F9/splash were not run on hardware.
+- No physical RX 6800 XT / Windows desktop is available in this environment. Actual frame rate, VRAM behaviour, the Lucia transition, RT preset FPS/VRAM numbers, and visual inspection of F9/splash/glass/RT shadows were not run on hardware.
 - No test on 8 GB cards or RX 7000.
 - The supplied logo was recreated as procedural art; the exact bitmap was not a project file at build time.
-- Frame Generation and RT preset optimization are intentionally out of scope for this build.
+- Frame Generation optimization and the full launcher/benchmark center remain out of scope for this build.
 - Glass black spots and tree popping were not reproduced on a physical RX 6800 XT in this environment.
 
 ## Files modified in upstream source (cumulative)
 
+- `crates/bogdy-game/src/settings.rs`
+- `crates/bogdy-game/src/preset_ps5.rs`
+- `crates/bogdy-hle/src/settings.rs`
+- `crates/bogdy-gpu/src/rt.rs`
+- `crates/bogdy-gpu/src/lib.rs`
+- `apps/bogdy/src/run.rs` (two targeted edits by `tools/patch-upstream.py`)
 - `crates/bogdy-gpu/src/descriptor/slothold.rs`
 - `crates/bogdy-gpu/src/branding.rs`
 - `crates/bogdy-gpu/src/overlay.rs`

@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-2'
+$tag = 'cyberpunk-rdna2-core-3'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -60,6 +60,7 @@ foreach ($set in 'shader-replace', 'shader-replace-amd') {
 
 $docs = Join-Path $RepoRoot 'docs'
 Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-README.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'RT-PRESETS.md') -Destination (Join-Path $package 'RT-PRESETS.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'ROLLBACK.md') -Destination (Join-Path $package 'ROLLBACK.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'TEST-REPORT.md') -Destination (Join-Path $package 'TEST-REPORT.md') -Force
 
@@ -71,7 +72,25 @@ call "%~dp0PLAY.cmd" %*
 exit /b %ERRORLEVEL%
 '@ | Set-Content -LiteralPath $brandCmd -Encoding ascii
 
-$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core2.zip"
+# Lightweight launcher entries for the three RX 6800 XT RT presets. Each fixes
+# ray_tracing for this launch only; settings.ini is untouched, and the same
+# row is available in F10 and in the generated settings schema.
+foreach ($rt in @(
+    @{ File = 'PLAY-RT-SERIES-S.cmd'; Preset = 'series-s' },
+    @{ File = 'PLAY-RT-PS5.cmd'; Preset = 'ps5' },
+    @{ File = 'PLAY-RT-PS5-PRO.cmd'; Preset = 'ps5-pro' }
+)) {
+    $rtCmd = Join-Path $package $rt.File
+    @"
+@echo off
+setlocal
+set VICTORY_FORCE_RAY_TRACING=$($rt.Preset)
+call "%~dp0PLAY.cmd" %*
+exit /b %ERRORLEVEL%
+"@ | Set-Content -LiteralPath $rtCmd -Encoding ascii
+}
+
+$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core3.zip"
 $zip = Join-Path $Dist $zipName
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

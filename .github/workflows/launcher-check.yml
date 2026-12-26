@@ -48,6 +48,26 @@ jobs:
           powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      - name: Smoke test launcher window start
+        shell: pwsh
+        run: |
+          $root = (Get-Location).Path
+          $script = Join-Path $root 'launcher\cyberpunk-rdna2-launcher.ps1'
+          $out = Join-Path $root 'smoke-out.txt'
+          $err = Join-Path $root 'smoke-err.txt'
+          $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script + '" -Root "' + $root + '"'
+          $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $arg -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 12
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          else { Write-Host "Launcher process exited early with code $($p.ExitCode)" }
+          Write-Host "ALIVE_AFTER_12S=$alive"
+          $log = Join-Path $env:LOCALAPPDATA 'VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log'
+          if (Test-Path -LiteralPath $log) { Write-Host '--- launcher.log ---'; Get-Content -LiteralPath $log -Tail 60 }
+          if (Test-Path -LiteralPath $err) { Write-Host '--- stderr ---'; Get-Content -LiteralPath $err -Tail 60 }
+          if (Test-Path -LiteralPath $out) { Write-Host '--- stdout ---'; Get-Content -LiteralPath $out -Tail 30 }
+          if (-not $alive) { throw 'Launcher exited before 12 seconds.' }
+
       - name: Build standalone launcher ZIP
         shell: pwsh
         run: |

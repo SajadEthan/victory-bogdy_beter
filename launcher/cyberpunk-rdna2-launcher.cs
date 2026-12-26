@@ -18,7 +18,7 @@ static class Program
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
-    static void LogLine(string message)
+    static void LogLine(string level, string message)
     {
         try
         {
@@ -27,7 +27,7 @@ static class Program
                 "VIctoryBogdy",
                 "cyberpunk-rdna2-launcher");
             Directory.CreateDirectory(dir);
-            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] FATAL: " + message + "\r\n";
+            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] " + level + ": " + message + "\r\n";
             File.AppendAllText(Path.Combine(dir, "launcher.log"), line, new UTF8Encoding(false));
         }
         catch
@@ -37,7 +37,7 @@ static class Program
 
     static void Fail(string message)
     {
-        LogLine(message);
+        LogLine("FATAL", message);
         try
         {
             MessageBoxW(IntPtr.Zero, "cyberpunk-rdna2 Launcher error: " + message, "cyberpunk-rdna2 Launcher", 0x10);
@@ -80,6 +80,7 @@ static class Program
         {
             powershell = "powershell.exe";
         }
+        LogLine("INFO", "stub launching " + powershell + " root=" + dir + " script=" + script);
         try
         {
             ProcessStartInfo psi = new ProcessStartInfo(powershell, arguments);

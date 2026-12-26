@@ -2174,12 +2174,18 @@ if ($SelfTest) {
 # XAML parse error) must be logged and shown instead of failing silently in the
 # hidden PowerShell process started by the .exe stub.
 trap {
-    $startupMsg = 'cyberpunk-rdna2 Launcher error: ' + $_.Exception.Message
-    try { Append-LauncherLog ('FATAL: ' + $_.Exception.Message) } catch { }
+    $trapMsg = [string]$_.Exception.Message
+    $trapLine = 0
+    $trapStack = ''
+    try { $trapLine = [int]$_.InvocationInfo.ScriptLineNumber } catch { }
+    try { $trapStack = [string]$_.ScriptStackTrace } catch { }
+    $startupMsg = 'cyberpunk-rdna2 Launcher error: ' + $trapMsg + ' (line ' + [string]$trapLine + ')'
+    try { Append-LauncherLog ('FATAL (line ' + [string]$trapLine + '): ' + $trapMsg + ' | ' + $trapStack) } catch { }
     try { Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue } catch { }
     try { [System.Windows.MessageBox]::Show($startupMsg, 'cyberpunk-rdna2 Launcher', 'OK', 'Error') | Out-Null } catch { }
     exit 1
 }
+try { Append-LauncherLog ('startup: script begin root=' + [string]$script:BuildRoot) } catch { }
 
 # ---------------------------------------------------------------------------
 # WPF launcher UI
@@ -2256,6 +2262,7 @@ $script:UpdRelease = $null
 $script:UpdStatus = @{ Key = ''; Args = @() }
 $script:UpdJob = $null
 $script:UpdTimer = $null
+$script:StartupTimer = $null
 $script:UpdDest = ''
 $script:UpdActiveDest = ''
 $script:UpdDownloadKind = 'package'
@@ -2795,7 +2802,9 @@ $xaml = @'
 </Window>
 '@
 
+try { Append-LauncherLog 'startup: parsing xaml' } catch { }
 $script:Window = [Windows.Markup.XamlReader]::Parse($xaml)
+try { Append-LauncherLog 'startup: xaml parsed' } catch { }
 function N([string]$Name) { return $script:Window.FindName($Name) }
 
 $script:OuterFrame = N 'OuterFrame'
@@ -4632,6 +4641,7 @@ function Update-Language([string]$Code) {
 }
 
 function Initialize-Ui {
+    try { Append-LauncherLog 'startup: initialize-ui' } catch { }
     $iconPath = Join-Path $script:AssetDir 'icon.png'
     if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) { $iconPath = Join-Path $script:AssetDir 'icon.ico' }
     if (Test-Path -LiteralPath $iconPath -PathType Leaf) {
@@ -4831,6 +4841,7 @@ function Initialize-Ui {
         try { if ($script:BenchCloseTimer) { $script:BenchCloseTimer.Stop() } } catch { }
         try { if ($script:BenchNextTimer) { $script:BenchNextTimer.Stop() } } catch { }
         try { if ($script:UpdTimer) { $script:UpdTimer.Stop() } } catch { }
+        try { if ($script:StartupTimer) { $script:StartupTimer.Stop() } } catch { }
         try {
             if ($script:UpdJob) {
                 Stop-Job -Job $script:UpdJob -ErrorAction SilentlyContinue
@@ -4838,42 +4849,77 @@ function Initialize-Ui {
             }
         } catch { }
     })
-    $script:Window.Add_Loaded({
-        Load-UiFromSettings
-        Update-LanguageUi
-        Refresh-GamePath
-        Refresh-Backups
-        $themeState = 'missing'
-        try { $themeState = Initialize-CyberTheme $script:BuildRoot } catch { }
-        Add-Log (T 'log_launcher_started')
-        Add-Log ((T 'log_settings_path') -f $script:SettingsPath)
-        if ($script:GameDir) { Add-Log ((T 'log_game_folder') -f $script:GameDir) }
-        if ($themeState -eq 'applied') { Add-Log (T 'status_theme_applied') }
-        elseif ($themeState -eq 'kept') { Add-Log (T 'status_theme_exists') }
-        if (-not (Get-HealthyInfo $script:StateDir) -and (Test-Path -LiteralPath (Join-Path $script:BuildRoot 'victory-amd.exe') -PathType Leaf)) {
-            try {
-                $null = Save-HealthySnapshot $script:BuildRoot $script:StateDir $script:VersionLabel
-                Add-Log (T 'log_healthy_auto')
-            } catch { }
-        }
-        try { $null = Scan-CrashUi ([datetime]::MinValue) $null $true } catch { }
-        Set-Panel 'main'
-        Refresh-BenchmarkUi
-        Refresh-RecoveryUi
-        Refresh-UpdateUi
-        try { $null = Invoke-AutoBackup } catch { }
-        Set-Status (T 'status_ready')
-        $script:Window.Activate() | Out-Null
+    $script:Window.Add_Closed({
+        try { Append-LauncherLog 'startup: window-closed' } catch { }
     })
+    $script:Window.Add_Loaded({
+        try {
+            Append-LauncherLog 'startup: loaded'
+            Load-UiFromSettings
+            Update-LanguageUi
+            Refresh-GamePath
+            Refresh-Backups
+            $themeState = 'missing'
+            try { $themeState = Initialize-CyberTheme $script:BuildRoot } catch { }
+            Add-Log (T 'log_launcher_started')
+            Add-Log ((T 'log_settings_path') -f $script:SettingsPath)
+            if ($script:GameDir) { Add-Log ((T 'log_game_folder') -f $script:GameDir) }
+            if ($themeState -eq 'applied') { Add-Log (T 'status_theme_applied') }
+            elseif ($themeState -eq 'kept') { Add-Log (T 'status_theme_exists') }
+            Set-Panel 'main'
+            Refresh-BenchmarkUi
+            Refresh-RecoveryUi
+            Refresh-UpdateUi
+            Set-Status (T 'status_ready')
+            $script:Window.Activate() | Out-Null
+            Append-LauncherLog 'startup: window-ready'
+            $script:StartupTimer = New-Object System.Windows.Threading.DispatcherTimer
+            $script:StartupTimer.Interval = [TimeSpan]::FromMilliseconds(700)
+            $script:StartupTimer.Add_Tick({
+                try { $script:StartupTimer.Stop() } catch { }
+                try { Append-LauncherLog 'startup: background-tasks' } catch { }
+                if (-not (Get-HealthyInfo $script:StateDir) -and (Test-Path -LiteralPath (Join-Path $script:BuildRoot 'victory-amd.exe') -PathType Leaf)) {
+                    try {
+                        $null = Save-HealthySnapshot $script:BuildRoot $script:StateDir $script:VersionLabel
+                        Add-Log (T 'log_healthy_auto')
+                    } catch {
+                        try { Append-LauncherLog ('WARN healthy snapshot: ' + $_.Exception.Message) } catch { }
+                    }
+                }
+                try { $null = Scan-CrashUi ([datetime]::MinValue) $null $true } catch {
+                    try { Append-LauncherLog ('WARN crash scan: ' + $_.Exception.Message) } catch { }
+                }
+                try { $null = Invoke-AutoBackup } catch {
+                    try { Append-LauncherLog ('WARN auto backup: ' + $_.Exception.Message) } catch { }
+                }
+                try { Refresh-RecoveryUi } catch { }
+                try { Append-LauncherLog 'startup: background-tasks-done' } catch { }
+            })
+            $script:StartupTimer.Start()
+        } catch {
+            $loadedErr = [string]$_.Exception.Message
+            $loadedStack = ''
+            try { $loadedStack = [string]$_.ScriptStackTrace } catch { }
+            try { Append-LauncherLog ('ERROR loaded: ' + $loadedErr + ' | ' + $loadedStack) } catch { }
+            try { [System.Windows.MessageBox]::Show('cyberpunk-rdna2 Launcher error (loaded): ' + $loadedErr, 'cyberpunk-rdna2 Launcher', 'OK', 'Error') | Out-Null } catch { }
+        }
+    })
+    try { Append-LauncherLog 'startup: initialize-ui-done' } catch { }
 }
 
 try {
     Initialize-Ui
+    try { Append-LauncherLog 'startup: show-dialog' } catch { }
     $script:Window.ShowDialog() | Out-Null
+    try { Append-LauncherLog 'startup: dialog-returned' } catch { }
 } catch {
-    $msg = $_.Exception.Message
-    try { Append-LauncherLog ('FATAL: ' + $msg) } catch { }
-    try { [System.Windows.MessageBox]::Show('cyberpunk-rdna2 Launcher error: ' + $msg, 'cyberpunk-rdna2 Launcher', 'OK', 'Error') | Out-Null } catch { }
+    $msg = [string]$_.Exception.Message
+    $line = 0
+    $stack = ''
+    try { $line = [int]$_.InvocationInfo.ScriptLineNumber } catch { }
+    try { $stack = [string]$_.ScriptStackTrace } catch { }
+    try { Append-LauncherLog ('FATAL (line ' + [string]$line + '): ' + $msg + ' | ' + $stack) } catch { }
+    try { [System.Windows.MessageBox]::Show('cyberpunk-rdna2 Launcher error: ' + $msg + ' (line ' + [string]$line + ')', 'cyberpunk-rdna2 Launcher', 'OK', 'Error') | Out-Null } catch { }
     Write-Error $msg
     exit 1
 }

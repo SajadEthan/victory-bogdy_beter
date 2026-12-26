@@ -2241,6 +2241,7 @@ Add-Type -AssemblyName PresentationCore
 Add-Type -AssemblyName WindowsBase
 Add-Type -AssemblyName System.Xaml
 Add-Type -AssemblyName System.Windows.Forms
+try { [System.Windows.Media.RenderOptions]::ProcessRenderMode = [System.Windows.Interop.RenderMode]::SoftwareOnly } catch { }
 
 $script:Config = Read-LauncherConfig
 if ($script:Config.language -ne 'fa' -and $script:Config.language -ne 'en') {
@@ -2340,7 +2341,7 @@ $xaml = @'
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Name="MainWindow" Title="cyberpunk-rdna2 Launcher"
         Width="1180" Height="720" WindowStartupLocation="CenterScreen"
-        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        WindowStyle="None" Background="#05030B"
         ResizeMode="NoResize" ShowInTaskbar="True" FontFamily="Segoe UI"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>

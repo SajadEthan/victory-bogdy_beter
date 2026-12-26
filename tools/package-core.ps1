@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-4'
+$tag = 'cyberpunk-rdna2-core-5'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -62,6 +62,7 @@ $docs = Join-Path $RepoRoot 'docs'
 Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-README.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'RT-PRESETS.md') -Destination (Join-Path $package 'RT-PRESETS.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'FSR-FG-RDNA2.md') -Destination (Join-Path $package 'FSR-FG-RDNA2.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'LAUNCHER.md') -Destination (Join-Path $package 'LAUNCHER.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'ROLLBACK.md') -Destination (Join-Path $package 'ROLLBACK.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'TEST-REPORT.md') -Destination (Join-Path $package 'TEST-REPORT.md') -Force
 
@@ -72,6 +73,75 @@ setlocal
 call "%~dp0PLAY.cmd" %*
 exit /b %ERRORLEVEL%
 '@ | Set-Content -LiteralPath $brandCmd -Encoding ascii
+
+# cyberpunk-rdna2 desktop launcher: PowerShell WPF UI, generated neon artwork,
+# bilingual strings, compiled WinExe stub and the F10 Bogdy Menu theme.
+$launcherSrc = Join-Path $RepoRoot 'launcher'
+$launcherDst = Join-Path $package 'launcher'
+New-Item -ItemType Directory -Force $launcherDst | Out-Null
+foreach ($sub in 'assets', 'lang', 'theme') {
+    $from = Join-Path $launcherSrc $sub
+    if (-not (Test-Path -LiteralPath $from -PathType Container)) { throw "Missing launcher folder: $from" }
+    $to = Join-Path $launcherDst $sub
+    if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+    Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+}
+Copy-Item -LiteralPath (Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.ps1') -Destination (Join-Path $package 'cyberpunk-rdna2-launcher.ps1') -Force
+Copy-Item -LiteralPath (Join-Path $launcherSrc 'CYBERPUNK-RDNA2-LAUNCHER.cmd') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-LAUNCHER.cmd') -Force
+
+$csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) {
+    $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe'
+}
+if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'csc.exe (.NET Framework 4.x) was not found.' }
+$launcherIcon = Join-Path $launcherDst 'assets\icon.ico'
+$launcherExe = Join-Path $package 'cyberpunk-rdna2-launcher.exe'
+& $csc /nologo /target:winexe /r:System.dll "/win32icon:$launcherIcon" "/out:$launcherExe" (Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.cs')
+if ($LASTEXITCODE -ne 0) { throw 'The cyberpunk-rdna2 launcher stub did not compile.' }
+if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher .exe is missing.' }
+
+$themesDir = Join-Path $package 'mods\BogdyMunu\themes'
+if (Test-Path -LiteralPath $themesDir -PathType Container) {
+    Copy-Item -LiteralPath (Join-Path $launcherSrc 'theme\cyberpunk-rdna2.ini') -Destination (Join-Path $themesDir 'cyberpunk-rdna2.ini') -Force
+    $themeDir = Join-Path $themesDir 'cyberpunk-rdna2'
+    if (Test-Path -LiteralPath $themeDir) { Remove-Item -LiteralPath $themeDir -Recurse -Force }
+    New-Item -ItemType Directory -Force $themeDir | Out-Null
+    Copy-Item -Path (Join-Path $launcherSrc 'theme\cyberpunk-rdna2\*') -Destination $themeDir -Force
+    $modSettings = Join-Path $package 'mods\BogdyMunu\settings.ini'
+    if (Test-Path -LiteralPath $modSettings -PathType Leaf) {
+        $text = [IO.File]::ReadAllText($modSettings)
+        $lines = $text -split "`n"
+        $current = ''
+        $found = $false
+        for ($i = 0; $i -lt $lines.Length; $i++) {
+            $line = $lines[$i]
+            $plain = $line.TrimEnd("`r")
+            if ($plain -match '^\s*theme_file\s*=\s*(.*)$') {
+                $current = $Matches[1].Trim()
+                $found = $true
+            }
+        }
+        if (-not $found -or $current -eq '' -or $current -eq 'bogdy_neon_rosa.ini') {
+            Copy-Item -LiteralPath $modSettings -Destination ($modSettings + '.bak-cyberpunk-rdna2') -Force
+            $changed = $false
+            for ($i = 0; $i -lt $lines.Length; $i++) {
+                $line = $lines[$i]
+                $hadCr = $line.EndsWith("`r")
+                $plain = if ($hadCr) { $line.Substring(0, $line.Length - 1) } else { $line }
+                if ($plain -match '^\s*theme_file\s*=') {
+                    $cr = if ($hadCr) { "`r" } else { '' }
+                    $lines[$i] = 'theme_file=cyberpunk-rdna2.ini' + $cr
+                    $changed = $true
+                    break
+                }
+            }
+            if (-not $changed) {
+                $lines = $lines + @('theme_file=cyberpunk-rdna2.ini', '')
+            }
+            [IO.File]::WriteAllText($modSettings, ($lines -join "`n"), [Text.UTF8Encoding]::new($false))
+        }
+    }
+}
 
 # Lightweight launcher entries for the three RX 6800 XT RT presets. Each fixes
 # ray_tracing for this launch only; settings.ini is untouched, and the same
@@ -91,7 +161,7 @@ exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath $rtCmd -Encoding ascii
 }
 
-$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core4.zip"
+$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core5.zip"
 $zip = Join-Path $Dist $zipName
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

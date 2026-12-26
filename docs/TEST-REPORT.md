@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 4 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 5 (3.1.1)
 
 ## Scope
 
@@ -11,9 +11,41 @@ This cumulative build covers:
 - Core 2: fixing the FSR 4.1.2 oversized-input/mask paths linked to black/corrupt transparent glass, and making the RDNA 2 LOD depth-reject tree shaders the default to remove tree LOD pop;
 - Core 3: three RX 6800 XT ray-tracing presets (`series-s`, `ps5`, `ps5-pro`) tuning BVH quality, refit rate, shadow resolution/sampling, title denoiser, VRAM use and frame budget, selectable in settings/F10, the generated launcher schema and packaged `PLAY-RT-*.cmd` launcher scripts;
 - Core 4: FSR 4.1.2 and Frame Generation fixes/optimizations for RDNA 2 (HUDless default, temporal pause reset, FG context reset, exact-size motion-vector copies and fitted input descriptions, pool/ring trim default, no per-frame Vec allocations, explicit FSR 3.1 FG fallback path logging);
+- Core 5: cyberpunk-rdna2 Windows desktop launcher (WPF PowerShell UI, bilingual FA/EN, animated neon city, presets/FSR-XeSS-FG/RT-quality controls, game folder detection, settings backup/restore, safe shader cache prepare, run game, compiled WinExe stub with icon/metadata) and a complete default `cyberpunk-rdna2` Bogdy Menu F10 theme with generated logo/banner/selection artwork;
 - packaging an installable Windows x64 (x86-64-v3) build with rollback instructions.
 
-The full cyberpunk launcher and the benchmark/recovery/update center remain on the roadmap.
+The benchmark/recovery/update center remains on the roadmap.
+
+## Core 5: cyberpunk-rdna2 launcher and F10 theme
+
+### What was added
+
+- `launcher/cyberpunk-rdna2-launcher.ps1`: WPF launcher written for Windows PowerShell 5.1 (ASCII-only script; localized strings loaded as UTF-8 JSON):
+  - Custom borderless neon window, animated background (image + skyline bars, glow pulse, moving scanlines, neon particles), glass panels, digital `< value >` selectors, brand logo/icon/window title `cyberpunk-rdna2`.
+  - Language switch EN/FA at runtime (full RTL layout for Persian); all labels/descriptions/status/log strings in `launcher/lang/{en,fa}.json`.
+  - Game folder detection (`Find-GameFolder`) using saved config, `VICTORY_GAME_DIR`, `game-folder.txt`, official launcher `config.json`, package/parent folders, common drive/Epic/Steam paths, plus Browse folder dialog; saves only the launcher's own `config.json`.
+  - Settings INI helpers (`Read-IniValues`, `Update-SettingsFile`, `Backup-SettingsFile`, `Restore-SettingsFile`) that preserve comments/sections/unrelated rows, support CRLF, write UTF-8 without BOM and back up before every write.
+  - Presets `series-s`, `ps5`, `ps5-pro` mapping to `ray_tracing` Core 3 profiles plus coherent FSR/FG/image/texture/motion blur/anisotropy rows; individual controls for upscaler, FSR version, upscaler mode/sharpening, frame generation/generator/HUDless, ray tracing, image preset, texture detail, motion blur and anisotropy.
+  - Backup list navigation, restore with safety backup, safe shader prepare (`scripts\PREPARE_AMD.ps1`) and game run (`scripts\PLAY_AMD.ps1 -GameDirectory ...`) with process output/log capture; PowerShell 7 discovery including portable `START_DEPS_PS51.ps1` fallback.
+  - Default theme bootstrap: sets `theme_file=cyberpunk-rdna2.ini` in `mods\BogdyMunu\settings.ini` only when the current theme is empty or the previous default `bogdy_neon_rosa.ini`, with `settings.ini.bak-cyberpunk-rdna2`; a player-chosen theme is kept.
+  - `-SelfTest` mode: checks EN/FA key parity, theme ini keys, generated assets, game folder validation, settings path resolution, INI update/comment preservation/backup/restore, preset choices/keys and theme default/idempotence/chosen-theme preservation in a temporary directory.
+- `launcher/cyberpunk-rdna2-launcher.cs`: tiny .NET Framework WinExe stub with assembly metadata (`cyberpunk-rdna2` product/title) and icon, launching the PowerShell WPF script; compiled by `tools/package-core.ps1` with `csc.exe` into `cyberpunk-rdna2-launcher.exe`.
+- `launcher/CYBERPUNK-RDNA2-LAUNCHER.cmd`: fallback launcher without the exe stub.
+- `launcher/lang/en.json` + `launcher/lang/fa.json`: complete bilingual UI strings.
+- `brand/make_launcher_assets.py`: generates launcher/F10 theme artwork from the supplied Cyberpunk-Rdna 2 mark: wide logo (`logo.png`), multi-size `icon.ico`/`icon.png`, neon city `banner.jpg`, glass `select.png`, dark city `background.jpg`; copies theme images under `launcher/theme/cyberpunk-rdna2/`.
+- `launcher/theme/cyberpunk-rdna2.ini`: complete Bogdy Menu theme named `cyberpunk-rdna2` using black/violet + neon magenta/violet/warm pink/cyan palette, frosted glass panels/backdrop/description, neon frame/glow, selection image, banner/logo images, rain particles (`particle_area=screen`, `particle_count=56`, `animation_fps=30`), selection/open animation; all menu parts styled (menu/banner/logo/title/crumb/panel/row/row_alt/select/indicator/heading/disabled/arrow/toggle/slider/list/badge/scrollbar/thumb/desc/footer/search/notify/backdrop).
+- `tools/package-core.ps1` + `.github/workflows/build-core.yml`: generate launcher/theme assets, run launcher SelfTest on Windows PowerShell 5.1, compile launcher exe with icon, package launcher files/lang/assets/theme, copy theme into `mods\BogdyMunu\themes` and set shipped default theme `theme_file=cyberpunk-rdna2.ini` with backup when the shipped value is `bogdy_neon_rosa.ini`; package `LAUNCHER.md`; Core 5 tag/zip/release title.
+- `docs/LAUNCHER.md`, README, RELEASE-NOTES, ROLLBACK updated for the launcher/theme/usage/rollback.
+
+### Validation
+
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root <repo>`: validates localization parity, theme/asset presence, INI update/backup/restore preserving comments, preset choices, game folder detection and default theme behavior on PowerShell 5.1.
+- `csc.exe` compiles `launcher/cyberpunk-rdna2-launcher.cs` with the generated icon into the packaged exe during packaging.
+- All Core 1–4 engine unit tests still run; the Windows build compiles `victory-amd.exe`; packaging produces the Core 5 ZIP with launcher, theme, docs and `SHA256SUMS.txt`.
+
+### Limit
+
+No physical RX 6800 XT/Windows desktop was available in the build environment, so the actual rendered WPF window/animations and F10 theme layout/artwork were not visually inspected on hardware; they are validated by script parse/SelfTest, asset generation, icon/exe compilation and Windows CI packaging. Game launch/prepare paths use the existing official `scripts\PLAY_AMD.ps1`/`PREPARE_AMD.ps1` unchanged.
 
 ## Core 4: FSR 4.1.2 / Frame Generation fixes for RDNA 2
 

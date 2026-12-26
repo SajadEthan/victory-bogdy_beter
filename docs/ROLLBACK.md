@@ -1,5 +1,13 @@
 # Rollback — cyberpunk-rdna2 Core
 
+## برگشت تغییرات Core 5 (لانچر و تم F10)
+
+- **اجرای بازی بدون لانچر:** کافی است `PLAY.cmd` یا `RUN-CYBERPUNK-RDNA2.cmd` را مثل قبل اجرا کنی؛ لانچر هیچ فایلی از موتور/کش را عوض نمی‌کند و اجرای مستقیم بازی همیشه ممکن است. برای حذف لانچر فقط `cyberpunk-rdna2-launcher.exe`، `cyberpunk-rdna2-launcher.ps1`، `CYBERPUNK-RDNA2-LAUNCHER.cmd` و پوشهٔ `launcher\` را کنار بگذار.
+- **برگرداندن تم پیش‌فرض F10:** در بازی `F10` → `Settings` → `Appearance` → `Theme` تم `Neon Rosa Dark` (`bogdy_neon_rosa.ini`) یا `victory_deluxe.ini` را انتخاب کن؛ یا در `mods\BogdyMunu\settings.ini` مقدار `theme_file=cyberpunk-rdna2.ini` را به `theme_file=bogdy_neon_rosa.ini` برگردان. اگر لانچر تم را پیش‌فرض کرده باشد، نسخهٔ قبلی در `mods\BogdyMunu\settings.ini.bak-cyberpunk-rdna2` هست. فایل `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` و پوشهٔ `cyberpunk-rdna2\` را می‌توان نگه داشت یا حذف کرد.
+- **برگرداندن تنظیمات بازی:** لانچر قبل از هر تغییر بکاپ گرفته؛ از دکمهٔ **Restore** در لانچر یا از پوشهٔ `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\backups\` آخرین `settings-*.ini` را روی `%LOCALAPPDATA%\VIctoryBogdy\data\7952987A\settings.ini` کپی کن. بکاپ‌های دستی خودت هم دست‌نخورده مانده‌اند.
+- **حذف تنظیمات لانچر:** پوشهٔ `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\` (شامل `config.json`، بکاپ‌ها و لاگ‌ها) را می‌توان پاک کرد؛ به سیو، کش شیدر یا مسیر نصب کاری ندارد.
+- اگر تم/لانچر مشکل داشت، نسخهٔ قبلی `cyberpunk-rdna2-launcher.exe`/`launcher\` را طبق بکاپ خودت برگردان؛ کش شیدر و سیوها نیازی به تغییر ندارند.
+
 ## خاموش کردن سریع تغییرات Core 4 (FSR / Frame Generation)
 
 برای برگشت هر کدام از پیش‌فرض‌های FSR/FG فقط برای همان session:

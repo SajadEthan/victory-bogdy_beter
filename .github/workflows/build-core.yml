@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/build-core.yml'
       - 'brand/**'
+      - 'launcher/**'
       - 'patches/**'
       - 'tools/**'
       - 'docs/**'
@@ -14,6 +15,7 @@ on:
     paths:
       - '.github/workflows/build-core.yml'
       - 'brand/**'
+      - 'launcher/**'
       - 'patches/**'
       - 'tools/**'
       - 'docs/**'
@@ -56,6 +58,7 @@ jobs:
             Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
           }
           python brand\make_assets.py upstream\crates\bogdy-gpu\assets
+          python brand\make_launcher_assets.py launcher
           python tools\patch-upstream.py upstream
           Set-Location upstream
           git config user.email 'ci@cyberpunk-rdna2.local'
@@ -116,6 +119,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-hle --lib settings::preset_ps5_tests
 
+      - name: Run cyberpunk-rdna2 launcher self-test (Windows PowerShell 5.1)
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Build victory-amd.exe (amd profile, thin LTO for CI)
         shell: pwsh
         env:
@@ -155,7 +164,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { $exists = $true }
           if ($exists) {
             gh release upload $tag $zip dist\SHA256SUMS.txt --clobber
-            gh release edit $tag --title 'cyberpunk-rdna2 Core 4 - RDNA 2 FSR/FG Fixes (3.1.1)' --notes-file $notes
+            gh release edit $tag --title 'cyberpunk-rdna2 Core 5 - Cyberpunk Launcher & F10 Theme (3.1.1)' --notes-file $notes
           } else {
-            gh release create $tag $zip dist\SHA256SUMS.txt --title 'cyberpunk-rdna2 Core 4 - RDNA 2 FSR/FG Fixes (3.1.1)' --notes-file $notes --prerelease
+            gh release create $tag $zip dist\SHA256SUMS.txt --title 'cyberpunk-rdna2 Core 5 - Cyberpunk Launcher & F10 Theme (3.1.1)' --notes-file $notes --prerelease
           }

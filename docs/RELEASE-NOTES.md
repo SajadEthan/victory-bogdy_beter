@@ -1,36 +1,39 @@
-# cyberpunk-rdna2 Core 4 — RDNA 2 FSR 4.1.2 / Frame Generation Fixes (3.1.1)
+# cyberpunk-rdna2 Core 5 — Cyberpunk Launcher & F10 Theme (3.1.1)
 
-Fourth installable build for the RX 6800 XT (RDNA 2) profile. It keeps the Core 1 stability/branding, Core 2 glass/tree fixes and Core 3 RX 6800 XT ray-tracing presets, and adds FSR 4.1.2 and FSR Frame Generation fixes and optimizations for RDNA 2.
+Fifth installable build for the RX 6800 XT (RDNA 2) profile. It keeps the Core 1–4 stability/branding, glass/tree fixes, RX 6800 XT RT presets and FSR 4.1.2 / Frame Generation fixes, and adds the branded cyberpunk-rdna2 desktop launcher and a complete default cyberpunk-rdna2 theme for the F10 Bogdy Menu.
 
 ## What is in this release
 
 - Full Windows x64 (x86-64-v3) package based on VIctory Bogdy 3.1.1 Deluxe.
-- **HUDless capture on by default on AMD/RDNA 2:** `BOGDY_FSR_HUDLESS` is on when unset (explicit `off`/`0` keeps the old behaviour), so the interface is not ghosted in FSR-generated frames on the layer's own pacer used by RX 6800 XT.
-- **Temporal history fixes:**
-  - `BOGDY_UPSCALER_PAUSE_RESET` is on by default on AMD: a pause of more than one second (menu, loading, map) resets FSR history instead of smearing old frames.
-  - Frame-generation context creation now forces `reset=true` on the first frame of a newly created context (when resolution/flags change), and reset propagation through dispatched/submitted frames is preserved.
-- **Frame-generation input sizing / FSR corruption fix:**
-  - `dlssfg::dispatched` now copies only the used motion-vector region (`render` size, or `upscale` with display-resolution MVs) instead of the full title texture; the runtime description is fitted to the size it reads (extending the FSR 4.1.2 FidelityFX-SDK #218 oversized-input guard to FG).
-  - `fsrfg` validates vectors (`unfit_vectors`) and passes fitted `PrepareV2` depth/motion-vector descriptions; depth copies keep the D3D12 whole-subresource size and are described at `renderSize`.
-- **VRAM / performance:**
-  - `BOGDY_FG_POOL_TRIM` is on by default on AMD: idle FG input copies (max 4 kept while FG runs, 0 after FG is off) and idle HUDless ring textures (starts at 2, grows to 6, released after 10 s idle) are freed.
-  - Per-frame `Vec` allocations removed from the FSR dispatch path and the render-size input check (stack arrays).
-  - Estimated (source-based, not hardware-measured) VRAM saving is ~100–500+ MiB depending on resolution/mode; estimated FPS gain is 3–8% in ordinary scenes and 10–30% in VRAM-bound scenes, with no render-scale/quality setting changed. Details, formulas and measurement procedure: `FSR-FG-RDNA2.md`.
-- **Stable FSR FG path on RX 6800 XT:** native FSR 4 Frame Generation is RX 9000 only; on RX 6800 XT the AMD runtime offers FSR 3.1 frame interpolation. The layer logs `provider` and `path` (`FSR 3.1 frame interpolation fallback ...`) at context creation and keeps the tested layer pacer (`BOGDY_FSR_FG_PROXY=0` on RX 6000). FSR 3.1 FG quality limitations (fast camera/transparency/particles) and estimated latency (~one display interval to a few ms GPU cost) are documented in `FSR-FG-RDNA2.md`.
-- **Core 2/3 kept:** `BOGDY_FSR_INPUT_FIT` on by default with FSR 4, `BOGDY_AMD_FSR_MASKS=off` default with FSR 4, RDNA 2 LOD depth-reject tree shaders, descriptor-slot in-flight hold, three RX 6800 XT RT presets (`series-s`, `ps5`, `ps5-pro`) with `PLAY-RT-*.cmd` launchers.
-- Cyberpunk start picture, shader-preparation screen, F9 performance panel, overlay palette, window title, product name, icon and package branding.
-- Existing saves, settings paths, shader-cache paths and engine filenames preserved.
+- **cyberpunk-rdna2 Windows desktop launcher:**
+  - `cyberpunk-rdna2-launcher.exe` (compiled WinExe stub with the cyberpunk-rdna2 icon/product metadata, launching the WPF PowerShell UI) and `CYBERPUNK-RDNA2-LAUNCHER.cmd` fallback.
+  - Uniform `cyberpunk-rdna2` brand: window title, icon, header logo (neon V with palm and city skyline and `CYBERPUNK-RDNA2` wordmark), product/status labels.
+  - Cyberpunk neon-city style: black/violet ground, neon magenta/violet/warm pink/cyan palette, animated city backdrop (scanlines, neon particles, pulsing glow), glass panels, digital `< value >` selectors, hover/press neon animations.
+  - Full **English and Persian** interface (RTL Persian), switchable at runtime and persisted.
+  - **Game folder detection:** saved launcher config, `VICTORY_GAME_DIR`, `game-folder.txt`, official launcher config, common drive/Epic/Steam paths, plus Browse folder picker.
+  - **RX 6800 XT presets:** Xbox Series S (`ray_tracing=series-s`, clarity, FSR Balanced, 2x FG), PS5 (`ray_tracing=ps5`, highest, FSR Quality, 2x FG) and PS5 Pro (`ray_tracing=ps5-pro`, highest, FSR Ultra Quality, 2x FG), each also setting FSR 4/HUDless/sharpen 0.2/texture detail/motion blur/anisotropy coherently.
+  - **Upscaling & Frame Generation controls:** upscaler (FSR/XeSS/default), FSR version (4/3.1), upscaler mode, sharpening, frame generation (off/2x/3x/4x/6x), frame generator (FSR/XeSS/Bogdy/DLSS), FSR HUDless.
+  - **Ray tracing & quality controls:** ray tracing (off/lite/full/series-s/ps5/ps5-pro), image preset, texture detail, motion blur, anisotropy.
+  - **Settings backup/restore:** every write preserves comments/other rows, makes a timestamped backup under `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\backups\`, and restore creates a safety backup first.
+  - **Safe shader cache prepare:** runs `scripts\PREPARE_AMD.ps1 -GameDirectory ...` (existing cache preserved; uses the official start dependencies if PowerShell 7 is not installed).
+  - **Run game:** runs `scripts\PLAY_AMD.ps1 -GameDirectory ...` without custom data/cache paths, so existing install paths, saves, `settings.ini` and shader cache remain untouched.
+- **Complete default F10 Bogdy Menu theme `cyberpunk-rdna2`:**
+  - Installed at `mods\BogdyMunu\themes\cyberpunk-rdna2.ini` with its logo/banner/background/selection images under `mods\BogdyMunu\themes\cyberpunk-rdna2\`.
+  - Same neon palette, frosted glass panels/description, glowing frame, neon selection plate, new logo/banner, rain particles, 30 fps animation, smooth selection/open fades; every Bogdy Menu option and page stays visible.
+  - Set as the shipped default for new packages (and by the launcher when the current theme is still the old `bogdy_neon_rosa.ini` default, with a `settings.ini.bak-cyberpunk-rdna2` backup); a player-chosen theme is never overwritten.
+- **Core 2–4 kept:** FSR 4.1.2 input fit and mask defaults, HUDless default on AMD, temporal pause reset, FG input sizing/copies, pool/ring trim, FSR 3.1 FG fallback documentation, RDNA 2 LOD depth-reject tree shaders, descriptor-slot in-flight hold, three RX 6800 XT RT presets.
+- Existing saves, settings paths, shader-cache paths, `BOGDY_*` technical identifiers and engine filenames preserved.
 
 ## Assets
 
-- `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core4.zip` — extract and run `RUN-CYBERPUNK-RDNA2.cmd`, `PLAY.cmd` or one of the `PLAY-RT-*.cmd` preset launchers.
+- `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core5.zip` — extract and run `cyberpunk-rdna2-launcher.exe` (or `CYBERPUNK-RDNA2-LAUNCHER.cmd`), `RUN-CYBERPUNK-RDNA2.cmd`, `PLAY.cmd` or one of the `PLAY-RT-*.cmd` preset launchers.
 - `SHA256SUMS.txt` — SHA-256 of the ZIP and `victory-amd.exe`.
-- Package docs: `CYBERPUNK-RDNA2-README.md`, `FSR-FG-RDNA2.md`, `RT-PRESETS.md`, `ROLLBACK.md`, `TEST-REPORT.md`.
+- Package docs: `CYBERPUNK-RDNA2-README.md`, `LAUNCHER.md`, `FSR-FG-RDNA2.md`, `RT-PRESETS.md`, `ROLLBACK.md`, `TEST-REPORT.md`.
 
 ## Validation status
 
-Built and unit-tested on a Windows GitHub Actions runner: new pure-logic tests for RDNA 2 defaults/copy sizing/provider path, HUDless default/trim, FSR pause-reset history tests, FG vector-size validation, input-fit/mask tests and the RT preset tables; the patched engine compiles via `scripts/BUILD_AMD.ps1` and packages the Core 4 ZIP. No physical RX 6800 XT was available in the build environment, so real FPS, VRAM usage, FG latency and visual ghosting/HUDless output are not measured on hardware yet; documented performance/VRAM numbers are source-based calculations and estimates. Every change has an environment switch for A/B testing and rollback.
+Built and tested on a Windows GitHub Actions runner: the launcher SelfTest runs on Windows PowerShell 5.1 (bilingual key parity, theme/asset presence, INI update/backup/restore with comments preserved, preset/choice validation, default-theme application without overwriting chosen themes); the .NET Framework `csc.exe` stub compiles with the generated icon; all Core 1–4 unit tests still run; the patched engine builds via `scripts/BUILD_AMD.ps1` and packages the Core 5 ZIP. No physical RX 6800 XT/Windows desktop was available in the build environment, so visual rendering of the WPF window/animations and F10 theme artwork on hardware was not inspected; those are validated by build + SelfTest only.
 
 ## Scope
 
-This cumulative build covers the RDNA 2 core, branding/theme, glass/tree fixes, RDNA 2 RT presets and the FSR 4.1.2 / Frame Generation fixes and optimizations. The full cyberpunk launcher and the benchmark/recovery/update center are separate roadmap milestones.
+This cumulative build covers the RDNA 2 core, branding/theme, glass/tree fixes, RDNA 2 RT presets, FSR 4.1.2 / Frame Generation fixes and the cyberpunk-rdna2 launcher with the default F10 theme. The benchmark/recovery/update center is a separate roadmap milestone.

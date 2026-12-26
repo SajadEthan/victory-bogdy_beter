@@ -461,7 +461,7 @@ function Invoke-SelfTest {
         foreach ($needle in @('name = cyberpunk-rdna2', 'logo_image', 'banner_image', 'background_image', 'selection_image', 'particles', 'particle_area', 'particle_count', 'animation_fps', 'menu_radius', 'select_style', 'notify_color', 'search_color', 'toggle_on_color', 'slider_fill_left', 'badge_new', 'footer_top', 'desc_color', 'crumb_color', 'title_bar')) {
             if ($themeText -notmatch [regex]::Escape($needle)) { throw "theme missing: $needle" }
         }
-        foreach ($asset in @('logo.png', 'icon.ico', 'banner.jpg', 'background.jpg', 'select.png')) {
+        foreach ($asset in @('logo.png', 'icon.ico', 'icon.png', 'banner.jpg', 'background.jpg', 'select.png')) {
             if (-not (Test-Path -LiteralPath (Join-Path $script:AssetDir $asset) -PathType Leaf)) { throw "asset missing: $asset" }
         }
 
@@ -916,8 +916,8 @@ function Update-LanguageUi {
         $script:StatusText.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
         $script:StatusText.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
     }
-    $script:LangEnBtn.BorderBrush = if ($script:Lang -eq 'en') { '#5CE8FF' } else { '#FF2EA6' }
-    $script:LangFaBtn.BorderBrush = if ($script:Lang -eq 'fa') { '#5CE8FF' } else { '#FF2EA6' }
+    $script:LangEnBtn.BorderBrush = if ($script:Lang -eq 'en') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
+    $script:LangFaBtn.BorderBrush = if ($script:Lang -eq 'fa') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
 }
 
 function Update-RowDisplay([string]$Key) {
@@ -1336,7 +1336,8 @@ function Update-Language([string]$Code) {
 }
 
 function Initialize-Ui {
-    $iconPath = Join-Path $script:AssetDir 'icon.ico'
+    $iconPath = Join-Path $script:AssetDir 'icon.png'
+    if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) { $iconPath = Join-Path $script:AssetDir 'icon.ico' }
     if (Test-Path -LiteralPath $iconPath -PathType Leaf) {
         try {
             $icon = New-Object System.Windows.Media.Imaging.BitmapImage

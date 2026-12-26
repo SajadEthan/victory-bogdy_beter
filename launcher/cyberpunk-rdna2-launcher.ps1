@@ -278,7 +278,13 @@ function Initialize-CyberTheme([string]$LauncherRoot) {
     foreach ($mods in $folders) {
         $theme = Join-Path $mods 'themes\cyberpunk-rdna2.ini'
         $settings = Join-Path $mods 'settings.ini'
-        if (-not (Test-Path -LiteralPath $theme -PathType Leaf) -or -not (Test-Path -LiteralPath $settings -PathType Leaf)) {
+        if (-not (Test-Path -LiteralPath $theme -PathType Leaf)) {
+            continue
+        }
+        if (-not (Test-Path -LiteralPath $settings -PathType Leaf)) {
+            $newSettings = "theme_file=cyberpunk-rdna2.ini`r`n"
+            [IO.File]::WriteAllText($settings, $newSettings, [Text.UTF8Encoding]::new($false))
+            $result = 'applied'
             continue
         }
         $vals = Read-IniValues $settings
@@ -288,7 +294,7 @@ function Initialize-CyberTheme([string]$LauncherRoot) {
             if ($result -eq 'missing') { $result = 'already' }
             continue
         }
-        if ($current -ne '' -and $current -ne 'bogdy_neon_rosa.ini') {
+        if ($current -ne '' -and $current -ne 'bogdy_neon_rosa.ini' -and $current -ne 'victory_deluxe.ini') {
             if ($result -eq 'missing') { $result = 'kept' }
             continue
         }
@@ -536,6 +542,12 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $legacyMods 'themes\cyberpunk-rdna2.ini'), $themeText)
         [IO.File]::WriteAllText((Join-Path $legacyMods 'settings.ini'), "theme_file=bogdy_neon_rosa.ini`r`n")
         if ((Initialize-CyberTheme $legacyRoot) -ne 'applied') { throw 'legacy theme folder fallback' }
+        $seedRoot = Join-Path $tempBase 'theme-seed'
+        $seedMods = Join-Path $seedRoot 'mods\BogdyMenu'
+        New-Item -ItemType Directory -Force -Path (Join-Path $seedMods 'themes') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $seedMods 'themes\cyberpunk-rdna2.ini'), $themeText)
+        if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
+        if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
         Write-Host 'cyberpunk-rdna2 launcher self-test OK'
     } finally {

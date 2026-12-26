@@ -117,7 +117,9 @@ foreach ($menuFolder in $menuFolders) {
     New-Item -ItemType Directory -Force $themeDir | Out-Null
     Copy-Item -Path (Join-Path $launcherSrc 'theme\cyberpunk-rdna2\*') -Destination $themeDir -Force
     $modSettings = Join-Path $menuFolder 'settings.ini'
-    if (Test-Path -LiteralPath $modSettings -PathType Leaf) {
+    if (-not (Test-Path -LiteralPath $modSettings -PathType Leaf)) {
+        [IO.File]::WriteAllText($modSettings, "theme_file=cyberpunk-rdna2.ini`r`n", [Text.UTF8Encoding]::new($false))
+    } else {
         $text = [IO.File]::ReadAllText($modSettings)
         $lines = $text -split "`n"
         $current = ''
@@ -130,7 +132,7 @@ foreach ($menuFolder in $menuFolders) {
                 $found = $true
             }
         }
-        if (-not $found -or $current -eq '' -or $current -eq 'bogdy_neon_rosa.ini') {
+        if (-not $found -or $current -eq '' -or $current -eq 'bogdy_neon_rosa.ini' -or $current -eq 'victory_deluxe.ini') {
             Copy-Item -LiteralPath $modSettings -Destination ($modSettings + '.bak-cyberpunk-rdna2') -Force
             $changed = $false
             for ($i = 0; $i -lt $lines.Length; $i++) {

@@ -72,7 +72,7 @@
 - لانچر فقط می‌خواند/می‌نویسد: `settings.ini` بازی (با بکاپ)، `config.json` خودش، بکاپ‌ها/گزارش‌ها/بنچمارک‌ها/نسخهٔ سالم/دانلودهای خودش در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\` (پوشه‌های `benchmarks`، `recovery`، `healthy`، `updates` در Core 6 اضافه شده‌اند)، و در صورت نیاز `theme_file` در `mods\BogdyMenu\settings.ini` (فقط اگر تم انتخابی هنوز پیش‌فرض قدیمی باشد، با بکاپ). بکاپ کامل/بازگردانی پوشه‌های `data` و کش و همچنین رول‌بک فایل‌های نسخه فقط با دکمه‌های صریح تب Recovery انجام می‌شوند و نسخهٔ قبلی را کنار می‌گذارند.
 - مسیر نصب، پوشهٔ سیو، کش شیدر (`%LOCALAPPDATA%\VIctoryBogdy\bogdy-cache` یا مسیر ثبت‌شده)، `DataDirectory` و `CacheDirectory` در کارهای معمول لانچر تغییر نمی‌کنند و هیچ‌جا پاک نمی‌شوند؛ فقط در بازگردانی/رول‌بک انتخابی کاربر نسخهٔ فعلی به‌صورت پوشه/کپی `.before-restore-*` یا `pre-rollback-*` نگه داشته می‌شود.
 - شناسه‌های فنی `BOGDY_*`، نام `victory-amd.exe`، `game_scarlett_master.exe`، اسکریپت‌های `scripts\*` و لایسنس‌های موتور/افکت‌ها تغییر نکرده‌اند.
-- اگر خطایی در اجرای لانچر رخ دهد، در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log` و پنجرهٔ خطا ثبت می‌شود؛ نسخهٔ `.cmd` هم به‌عنوان جایگزین در بسته است.
+- اگر خطایی در اجرای لانچر رخ دهد، در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log` و پنجرهٔ خطا ثبت می‌شود؛ اگر `cyberpunk-rdna2-launcher.ps1` کنار exe نباشد یا Windows PowerShell اجرا نشود، خودِ exe هم پیام خطا نشان می‌دهد و در همان `launcher.log` می‌نویسد. نسخهٔ `.cmd` هم به‌عنوان جایگزین در بسته است.
 
 ## تست و محدودیت
 

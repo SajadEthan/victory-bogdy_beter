@@ -1779,6 +1779,24 @@ function Invoke-SelfTest {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
+        Add-Type -AssemblyName PresentationFramework
+        Add-Type -AssemblyName PresentationCore
+        Add-Type -AssemblyName WindowsBase
+        $selfScript = Join-Path $PSScriptRoot 'cyberpunk-rdna2-launcher.ps1'
+        if (-not (Test-Path -LiteralPath $selfScript -PathType Leaf)) { throw 'launcher source file missing for xaml check' }
+        $selfSource = [IO.File]::ReadAllText($selfScript, [Text.Encoding]::UTF8)
+        $xamlMatch = [regex]::Match($selfSource, "(?s)\`$xaml = @'\r?\n(.*?)\r?\n'@")
+        if (-not $xamlMatch.Success) { throw 'launcher xaml block missing' }
+        $parsedWindow = $null
+        try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlMatch.Groups[1].Value) }
+        catch { throw ('launcher xaml parse failed: ' + $_.Exception.Message) }
+        if (-not $parsedWindow) { throw 'launcher xaml parsed to nothing' }
+        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox')) {
+            if (-not $parsedWindow.FindName($uiName)) { throw "launcher xaml missing control: $uiName" }
+        }
+        $parsedStyle = $parsedWindow.FindResource('NeonButton')
+        if (-not $parsedStyle) { throw 'launcher xaml missing NeonButton style' }
+
         Ensure-ZipTypes
         $benchCsv = Join-Path $tempBase 'bench.frames.csv'
         $csvLines = New-Object System.Collections.Generic.List[string]
@@ -2147,6 +2165,17 @@ if ($SelfTest) {
     }
 }
 
+# Any startup error outside the final Initialize-Ui try/catch (for example a WPF
+# XAML parse error) must be logged and shown instead of failing silently in the
+# hidden PowerShell process started by the .exe stub.
+trap {
+    $startupMsg = 'cyberpunk-rdna2 Launcher error: ' + $_.Exception.Message
+    try { Append-LauncherLog ('FATAL: ' + $_.Exception.Message) } catch { }
+    try { Add-Type -AssemblyName PresentationFramework -ErrorAction SilentlyContinue } catch { }
+    try { [System.Windows.MessageBox]::Show($startupMsg, 'cyberpunk-rdna2 Launcher', 'OK', 'Error') | Out-Null } catch { }
+    exit 1
+}
+
 # ---------------------------------------------------------------------------
 # WPF launcher UI
 # ---------------------------------------------------------------------------
@@ -2281,7 +2310,6 @@ $xaml = @'
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="bd" Property="Background" Value="#FF2EA6"/>
-                <Setter TargetName="bd" Property="Foreground" Value="#08040F"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter TargetName="bd" Property="Opacity" Value="0.38"/>
@@ -2290,6 +2318,11 @@ $xaml = @'
           </ControlTemplate>
         </Setter.Value>
       </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsPressed" Value="True">
+          <Setter Property="Foreground" Value="#08040F"/>
+        </Trigger>
+      </Style.Triggers>
     </Style>
     <Style x:Key="MiniButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
       <Setter Property="Width" Value="30"/>

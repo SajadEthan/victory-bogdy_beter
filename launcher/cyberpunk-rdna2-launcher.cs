@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
 
 [assembly: AssemblyTitle("cyberpunk-rdna2 Launcher")]
 [assembly: AssemblyDescription("cyberpunk-rdna2 desktop launcher for the RX 6800 XT profile")]
@@ -13,6 +15,38 @@ using System.Reflection;
 
 static class Program
 {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    static void LogLine(string message)
+    {
+        try
+        {
+            string dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "VIctoryBogdy",
+                "cyberpunk-rdna2-launcher");
+            Directory.CreateDirectory(dir);
+            string line = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] FATAL: " + message + "\r\n";
+            File.AppendAllText(Path.Combine(dir, "launcher.log"), line, new UTF8Encoding(false));
+        }
+        catch
+        {
+        }
+    }
+
+    static void Fail(string message)
+    {
+        LogLine(message);
+        try
+        {
+            MessageBoxW(IntPtr.Zero, "cyberpunk-rdna2 Launcher error: " + message, "cyberpunk-rdna2 Launcher", 0x10);
+        }
+        catch
+        {
+        }
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
@@ -20,22 +54,31 @@ static class Program
         string script = Path.Combine(dir, "cyberpunk-rdna2-launcher.ps1");
         if (!File.Exists(script))
         {
+            Fail("Launcher script cyberpunk-rdna2-launcher.ps1 was not found next to the launcher (" + dir + "). Extract the whole ZIP into a folder and run cyberpunk-rdna2-launcher.exe from there.");
             return;
         }
         string quote = "\"";
         string arguments = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "
             + quote + script + quote
             + " -Root " + quote + dir + quote;
+        string powershell = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            "System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+        if (!File.Exists(powershell))
+        {
+            powershell = "powershell.exe";
+        }
         try
         {
-            ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", arguments);
+            ProcessStartInfo psi = new ProcessStartInfo(powershell, arguments);
             psi.WorkingDirectory = dir;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
             Process.Start(psi);
         }
-        catch
+        catch (Exception ex)
         {
+            Fail("Could not start Windows PowerShell: " + ex.Message);
         }
     }
 }

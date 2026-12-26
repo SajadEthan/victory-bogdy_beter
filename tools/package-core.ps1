@@ -37,7 +37,21 @@ try {
         $path = Join-Path $work $name
         $url = "https://git.victorybogdy.com/victory-bogdy/victory-bogdy/releases/download/$version/$name"
         Write-Host "Downloading $url"
-        Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing
+        $downloaded = $false
+        $lastError = $null
+        for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
+            try {
+                Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing -TimeoutSec 300
+                if (Test-Path -LiteralPath $path -PathType Leaf) { $downloaded = $true }
+            } catch {
+                $lastError = $_
+                if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
+                Start-Sleep -Seconds (5 * $attempt)
+            }
+        }
+        if (-not $downloaded) {
+            throw ("Failed to download " + $url + ": " + $lastError.Exception.Message)
+        }
         $in = [IO.File]::OpenRead($path)
         try { $in.CopyTo($out) } finally { $in.Dispose() }
         Remove-Item -LiteralPath $path -Force

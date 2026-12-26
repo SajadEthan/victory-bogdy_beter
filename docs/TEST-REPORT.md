@@ -34,7 +34,10 @@ This cumulative build covers:
   - Updates XAML: `UpdFilesTitle`, `UpdFilesText`, `UpdDownloadSourceBtn`, `UpdDownloadLauncherBtn`, `UpdDownloadSumsBtn`.
   - `Install-UpdateFromZip`: when no previous version files exist (bare standalone launcher folder), creates an empty `recovery\pre-update-*` copy and skips `Save-HealthySnapshot` instead of failing, while still installing, verifying per file and rolling back on failure.
   - `Get-CurrentSettingsSummary` includes `rdna2_quality`.
-  - SelfTest: settings update/restore with `rdna2_quality = auto`, `shadow_alpha_shadow_quality = ultra`, `water_reflection_ssr = on`; every `SettingDefs` label/desc exists in `en.json`, required setting rows exist, no duplicate rows, new UI keys exist and EN/FA key parity holds; `Get-ReleaseFiles` fake-release checks for package/source/launcher/sums, digest parsing and fallback package/launcher; bootstrap `Install-UpdateFromZip` over an empty root; Core 11 release-tag/fallback checks.
+  - SelfTest: settings update/restore with `rdna2_quality = auto`, `shadow_alpha_shadow_quality = ultra`, `water_reflection_ssr = on`; every `SettingDefs` label/desc exists in `en.json`, required setting rows exist, no duplicate rows, new UI keys exist and EN/FA key parity holds; `Get-ReleaseFiles` fake-release checks for package/source/launcher/sums, digest parsing and fallback package/launcher; bootstrap `Install-UpdateFromZip` over an empty root; Core 11 release-tag/fallback checks; WPF XAML parsed with `XamlReader` (Windows PowerShell 5.1 `-STA`) verifying `NeonButton` style and key controls.
+  - Launcher startup fix: removed the invalid `Foreground` trigger setter on the template `Border` (moved to a `Style.Triggers` setter on the `Button`), added a top-level `trap` that logs and shows startup errors, and updated the `.exe` stub to resolve `%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe`, show a message box and append to `launcher.log` when the script is missing or PowerShell cannot start.
+- `tools/package-core.ps1`: retries each upstream base-package chunk download up to 4 times on transport errors.
+- `.github/workflows/build-core.yml`: retries the upstream git clone up to 4 times; SelfTest runs with `-STA` so WPF XAML parsing works.
 - `tools/package-core.ps1`: Core 11 tag/zip/source names; builds `cyberpunk-rdna2-launcher-standalone-core11.zip` containing only the launcher exe/ps1/cmd, `launcher\lang`, `launcher\assets`, `launcher\theme` and its own `release-info.json`; `SHA256SUMS.txt` covers package, source, standalone launcher and `victory-amd.exe`; `release-meta.json` adds `launcher_zip` / `launcher_zip_sha256`.
 - `.github/workflows/build-core.yml`: Core 11 release title `cyberpunk-rdna2 Core 11 - Launcher Settings, Standalone Launcher and File Downloads (3.1.1)`; uploads the standalone launcher ZIP to the Core 11 release and creates/updates the separate prerelease tag `cyberpunk-rdna2-launcher-standalone` with only the bare launcher ZIP.
 - `docs/RELEASE-NOTES.md`, `CYBERPUNK-RDNA2-README.md`, `ROLLBACK.md`, `LAUNCHER.md`, `BENCHMARK-RECOVERY-UPDATES.md`, `TEST-REPORT.md` updated for Core 11.
@@ -42,7 +45,7 @@ This cumulative build covers:
 ### Validation
 
 - Windows CI runs the same `cargo test` suites as Core 10 (`bogdy-gpu`, `bogdy-game`, `bogdy-hle` including `settings::rdna2_quality_tests`), builds `victory-amd.exe` and packages Core 11 with `release-info.json`, the Core 11 source archive, the standalone launcher ZIP and `SHA256SUMS.txt`.
-- Launcher SelfTest on Windows PowerShell 5.1 validates all previous checks plus the new setting rows and EN/FA labels, the Core 11 version/fallback labels, the release-file helper and bootstrap install; `csc.exe` compiles the launcher stub (version 11.0.0.0).
+- Launcher SelfTest on Windows PowerShell 5.1 validates all previous checks plus the new setting rows and EN/FA labels, the Core 11 version/fallback labels, the release-file helper and bootstrap install, and parses the WPF XAML with `XamlReader`; `csc.exe` compiles the launcher stub (version 11.0.0.0).
 
 ### Limit
 

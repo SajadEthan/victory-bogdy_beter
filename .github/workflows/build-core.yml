@@ -47,7 +47,18 @@ jobs:
       - name: Clone upstream engine 3.1.1
         shell: pwsh
         run: |
-          git clone --depth 1 --branch src/engine-v3.1.1 https://git.victorybogdy.com/victory-bogdy/victory-bogdy.git upstream
+          $cloned = $false
+          for ($attempt = 1; $attempt -le 4 -and -not $cloned; $attempt++) {
+            if (Test-Path -LiteralPath upstream) { Remove-Item -LiteralPath upstream -Recurse -Force }
+            git clone --depth 1 --branch src/engine-v3.1.1 https://git.victorybogdy.com/victory-bogdy/victory-bogdy.git upstream
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path 'upstream' '.git'))) {
+              $cloned = $true
+            } else {
+              Write-Host "Clone attempt $attempt failed (exit $LASTEXITCODE); retrying..."
+              Start-Sleep -Seconds (10 * $attempt)
+            }
+          }
+          if (-not $cloned) { throw 'Failed to clone upstream engine repository.' }
           git -C upstream log -1 --oneline
 
       - name: Apply cyberpunk-rdna2 source overlay and draw assets
@@ -73,7 +84,7 @@ jobs:
       - name: Run cyberpunk-rdna2 launcher self-test (Windows PowerShell 5.1)
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Install pinned Rust toolchain

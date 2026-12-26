@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 7 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 8 (3.1.1)
 
 ## Scope
 
@@ -14,7 +14,36 @@ This cumulative build covers:
 - Core 5: cyberpunk-rdna2 Windows desktop launcher (WPF PowerShell UI, bilingual FA/EN, animated neon city, presets/FSR-XeSS-FG/RT-quality controls, game folder detection, settings backup/restore, safe shader cache prepare, run game, compiled WinExe stub with icon/metadata) and a complete default `cyberpunk-rdna2` Bogdy Menu F10 theme with generated logo/banner/selection artwork;
 - Core 6: launcher **benchmark center** (`BOGDY_FRAME_CSV` short 30/60/90 s benchmark, Average FPS/1% low/0.1% low/min/P99, best-effort VRAM/temperature/power peaks with sources, automatic RX 6800 XT preset recommendation and apply, saved results and A/B comparison), **recovery center** (DXGI/DRED crash detection and automatic txt/json reports, full backup/restore ZIP of saves+settings+shader cache, healthy version snapshot and one-click rollback), **update center** connected to the public GitHub repository Releases (check, details, background download with SHA-256 verification), `release-info.json` in the package, full patched engine source archive published with the release, checksums for package/source/exe;
 - Core 7: benchmark scene/route labels (City street, Driving, Interior) stored with every result, automatic 3-run benchmark mode with same duration/settings (closes the game and relaunches `PLAY_AMD.ps1` between runs), persisted multi-run summary (average FPS, average 1% low, worst 1% low, peak VRAM/temperature, average-FPS spread and 0–100 consistency score) in the `batches` list of `benchmarks\results.json`, scene-aware A/B comparison suggestions and mismatch warning, schema-2 results file preserving batches on result saves;
+- Core 8: Updates tab **Install update** button after download and SHA-256 verification; re-verifies the downloaded ZIP SHA-256, extracts into a unique secure staging folder (rejects `..`/absolute/empty entries, handles single top-level folder), validates required version files and release tag; saves pre-update copy under `recovery\pre-update-*`, refreshes current healthy snapshot before replacing; replaces only version items (engine, build/release info, shader sets, scripts, launcher files/folder, F10 theme) and verifies each by SHA-256 against the staging package; automatically restores pre-update files/removes new items on copy/verification failure; reloads the launcher by starting the updated instance and closing the old window; leaves saves, settings.ini, shader cache and unrelated mods untouched;
 - packaging an installable Windows x64 (x86-64-v3) build with install/rollback guides and test report.
+
+## Core 8: automatic update install with pre-update rollback
+
+### What was added
+
+- `launcher/cyberpunk-rdna2-launcher.ps1`:
+  - `Copy-VersionFiles` gained an optional `-IncludeLegacy` switch so the pre-update copy captures all existing version items while normal snapshots keep the legacy `mods\BogdyMunu` skip rule.
+  - `Get-PathFileHashes` / `Compare-PathHash`: recursive SHA-256 comparison of files/folders (single file hashes too) used for post-install verification.
+  - `Restore-VersionItems`: restores the given version item paths from a backup directory to the install root, removing newly added items that did not exist in the backup.
+  - `Expand-UpdateStagingZip`: opens the package ZIP read-only, extracts files into a unique staging folder under `updates\staging` with traversal/absolute/drive/NUL path rejection and target-root containment checks, skips directory entries, rejects empty packages, and resolves a single top-level package folder when present.
+  - `Test-UpdateStagingRoot`: requires `victory-amd.exe`, `cyberpunk-rdna2-launcher.ps1` (both non-empty) and `release-info.json` or `build-info.json`.
+  - `Install-UpdateFromZip`: optional expected SHA-256 re-verification of the package; staging extraction; package/tag validation; pre-update copy (`recovery\pre-update-<time>` with `-IncludeLegacy`); `Save-HealthySnapshot` of the current version before replacement (old healthy kept as `recovery\healthy-old-*`); replacement of only `$script:VersionItems` present in the package (skipping legacy `BogdyMunu` when package has `BogdyMenu`), touching each item before copy so partial failures roll back; post-copy SHA-256 verification of every touched item plus required engine/launcher existence checks; on any copy/verification failure `Restore-VersionItems` rolls back all touched items and reports `"Update install failed and was rolled back: ..."`; staging cleanup in `finally`.
+  - Updates UI: new `UpdInstallBtn` ("Install update") in the Updates panel; state `UpdDownloadedVerified`/`UpdDownloadedSha`/`UpdDownloadExpectedSha`/`UpdInstallBusy`; `Update-UpdateDownload` records verified state only on SHA-256 match (mismatch/unverified reset it); `Refresh-UpdateUi` enables Install only when a verified downloaded ZIP exists and no download/install is running; `Install-UpdateUi` refuses while launcher/game/benchmark is busy, re-verifies and installs, logs/statuses, starts a fresh launcher instance (`cyberpunk-rdna2-launcher.exe` or updated PowerShell script) via `Start-UpdatedLauncher` and closes the old window on success, or shows failure/rollback/restart error statuses.
+  - `SelfTest` additions: `Test-UpdateStagingRoot` rejects a package missing the launcher; secure staging extraction and single-folder resolution; SHA-256 mismatch and release-tag mismatch rejected before changes; full install from a synthetic ZIP into a fake root (new engine/build/release/launcher/scripts/theme content, new script inside replaced `scripts`, unrelated mod and save file preserved, directory contents replaced); pre-update backup contains old files; healthy snapshot refreshed with old files and previous healthy moved to `healthy-old-*`; staging folder cleaned; `Compare-PathHash` equal/different checks; unsafe `../` zip entry rejected; partial replacement failure triggered via an unrelated file blocking a path rolls back old engine/scripts, removes new `launcher` dir and `release-info.json`, keeps the unrelated file, and returns a rolled-back error message.
+  - Core 8 version label / fallback release tag updated; EN/FA keys for install button/status/log added (`upd_install`, `upd_install_need_download`, `upd_install_busy`, `upd_installing`, `upd_install_done`, `upd_install_failed`, `upd_install_restart_failed`, `log_update_installed`, `log_update_install_failed`).
+- `launcher/cyberpunk-rdna2-launcher.cs`: assembly/file version 8.0.0.0.
+- `tools/package-core.ps1`: Core 8 tag/zip/source names and `release-info.json` version Core 8; copies `BENCHMARK-RECOVERY-UPDATES.md`; creates `cyberpunk-rdna2-source-v3.1.1-core8.zip`; `SHA256SUMS.txt` for package/source/exe.
+- `.github/workflows/build-core.yml`: release title `cyberpunk-rdna2 Core 8 - Automatic Update Install (3.1.1)`; uploads package ZIP, source ZIP and `SHA256SUMS.txt` to `cyberpunk-rdna2-core-8`.
+- `docs/BENCHMARK-RECOVERY-UPDATES.md`, `LAUNCHER.md`, `CYBERPUNK-RDNA2-README.md`, `ROLLBACK.md`, `RELEASE-NOTES.md`, `TEST-REPORT.md` updated for Core 8 automatic update install.
+
+### Validation
+
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root <repo>` (Windows PowerShell 5.1): all previous checks plus the Core 8 staging/hash/update-install/rollback checks listed above.
+- `csc.exe` compiles the launcher stub with icon into the packaged exe during packaging; all Core 1–4 engine unit tests run; packaging produces the Core 8 package with `release-info.json`, the Core 8 source archive and `SHA256SUMS.txt`.
+
+### Limit
+
+No physical RX 6800 XT/Windows desktop was available in the build environment. Installing a real downloaded update from the WPF UI (including starting the updated launcher instance and closing the old window), the new Install update button rendering, and rollback against a real locked/large game install were not observed on hardware; they are validated by SelfTest, XAML/JSON checks and Windows CI packaging. Real hardware confirmation of the in-launcher update/restart flow is still required.
 
 ## Core 7: benchmark scene labels and multi-run
 

@@ -1,7 +1,7 @@
 {
   "app_title": "cyberpunk-rdna2 Launcher",
   "brand_title": "cyberpunk-rdna2",
-  "brand_hint": "RDNA 2 // RX 6800 XT // CORE 7",
+  "brand_hint": "RDNA 2 // RX 6800 XT // CORE 8",
   "f10_theme_badge": "F10 theme: cyberpunk-rdna2",
   "language_en": "EN",
   "language_fa": "FA",
@@ -258,5 +258,14 @@
   "log_update_check": "GitHub Releases latest tag: {0}",
   "log_update_verified": "Update downloaded and verified: {0} ({1})",
   "log_update_downloaded": "Update downloaded: {0}",
-  "log_update_failed": "Update download failed: {0}"
+  "log_update_failed": "Update download failed: {0}",
+  "upd_install": "Install update",
+  "upd_install_need_download": "Download and SHA-256 verify an update first.",
+  "upd_install_busy": "Close the running game or benchmark before installing the update.",
+  "upd_installing": "Extracting update package and installing version files...",
+  "upd_install_done": "Update {0} installed. Reloading launcher...",
+  "upd_install_failed": "Update install failed: {0}",
+  "upd_install_restart_failed": "Update installed, but the launcher could not be restarted: {0}",
+  "log_update_installed": "Update installed: {0} (pre-update backup: {1})",
+  "log_update_install_failed": "Update install failed: {0}"
 }

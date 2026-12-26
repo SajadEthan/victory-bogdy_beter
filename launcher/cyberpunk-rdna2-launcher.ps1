@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 7'
+$script:VersionLabel = 'Core 8'
 $script:BenchScenes = @('city', 'driving', 'interior')
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
@@ -1042,11 +1042,11 @@ $script:VersionItems = @(
     'mods\BogdyMunu\themes\cyberpunk-rdna2.ini', 'mods\BogdyMunu\themes\cyberpunk-rdna2'
 )
 
-function Copy-VersionFiles([string]$SourceRoot, [string]$DestDir) {
+function Copy-VersionFiles([string]$SourceRoot, [string]$DestDir, [switch]$IncludeLegacy) {
     New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
     $count = 0
     foreach ($rel in $script:VersionItems) {
-        if ($rel -match '^mods\\BogdyMunu' -and (Test-Path -LiteralPath (Join-Path $SourceRoot 'mods\BogdyMenu'))) { continue }
+        if (-not $IncludeLegacy -and $rel -match '^mods\\BogdyMunu' -and (Test-Path -LiteralPath (Join-Path $SourceRoot 'mods\BogdyMenu'))) { continue }
         $from = Join-Path $SourceRoot $rel
         if (-not (Test-Path -LiteralPath $from)) { continue }
         $to = Join-Path $DestDir $rel
@@ -1110,6 +1110,173 @@ function Restore-HealthySnapshot([string]$LauncherRoot, [string]$StateDir) {
     return $backupDir
 }
 
+function Get-PathFileHashes([string]$Path) {
+    $map = @{}
+    if (-not (Test-Path -LiteralPath $Path)) { return $map }
+    if (Test-Path -LiteralPath $Path -PathType Leaf) {
+        $map[''] = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        return $map
+    }
+    $root = (Resolve-Path -LiteralPath $Path).Path.TrimEnd('\')
+    $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue)
+    foreach ($f in $files) {
+        $rel = $f.FullName.Substring($root.Length).TrimStart('\').Replace('\', '/').ToLowerInvariant()
+        $map[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+    return $map
+}
+
+function Compare-PathHash([string]$SourcePath, [string]$DestPath) {
+    if (-not (Test-Path -LiteralPath $SourcePath)) { return $false }
+    if (-not (Test-Path -LiteralPath $DestPath)) { return $false }
+    $a = Get-PathFileHashes $SourcePath
+    $b = Get-PathFileHashes $DestPath
+    if ($a.Count -ne $b.Count) { return $false }
+    foreach ($k in @($a.Keys)) {
+        if (-not $b.ContainsKey($k)) { return $false }
+        if ([string]$a[$k] -ne [string]$b[$k]) { return $false }
+    }
+    return $true
+}
+
+function Restore-VersionItems([string]$BackupDir, [string]$DestRoot, [object[]]$Items) {
+    $restored = 0
+    foreach ($relObj in @($Items)) {
+        $rel = [string]$relObj
+        if ([string]::IsNullOrWhiteSpace($rel)) { continue }
+        $to = Join-Path $DestRoot $rel
+        if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+        $from = Join-Path $BackupDir $rel
+        if (Test-Path -LiteralPath $from) {
+            $parent = Split-Path -Parent $to
+            if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+            Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+            $restored++
+        }
+    }
+    return $restored
+}
+
+function Expand-UpdateStagingZip([string]$ZipPath, [string]$StagingDir) {
+    Ensure-ZipTypes
+    if ([string]::IsNullOrWhiteSpace($ZipPath) -or -not (Test-Path -LiteralPath $ZipPath -PathType Leaf)) { throw 'Update package not found.' }
+    if (Test-Path -LiteralPath $StagingDir) { Remove-Item -LiteralPath $StagingDir -Recurse -Force }
+    New-Item -ItemType Directory -Force -Path $StagingDir | Out-Null
+    $rootFull = [IO.Path]::GetFullPath($StagingDir).TrimEnd('\') + '\'
+    $zip = $null
+    try {
+        $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        $count = 0
+        foreach ($entry in $zip.Entries) {
+            $name = $entry.FullName.Replace('\', '/')
+            if ($name.EndsWith('/')) { continue }
+            if ($name.StartsWith('/') -or $name -match '^[A-Za-z]:' -or (($name -split '/') -contains '..') -or $name.Contains("`0")) {
+                throw ("Unsafe path in update package: " + $name)
+            }
+            $target = Join-Path $StagingDir ($name.Replace('/', '\'))
+            $fullTarget = [IO.Path]::GetFullPath($target)
+            if (-not $fullTarget.StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase)) { throw ("Unsafe path in update package: " + $name) }
+            $parent = Split-Path -Parent $fullTarget
+            if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+            $in = $entry.Open()
+            $out = [IO.File]::Create($fullTarget)
+            try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+            $count++
+        }
+        if ($count -eq 0) { throw 'Update package is empty.' }
+    } finally {
+        if ($zip) { $zip.Dispose() }
+    }
+    $sourceRoot = $StagingDir
+    if (-not (Test-Path -LiteralPath (Join-Path $StagingDir 'victory-amd.exe') -PathType Leaf)) {
+        $dirs = @(Get-ChildItem -LiteralPath $StagingDir -Directory -ErrorAction SilentlyContinue)
+        $files = @(Get-ChildItem -LiteralPath $StagingDir -File -ErrorAction SilentlyContinue)
+        if ($dirs.Count -eq 1 -and $files.Count -eq 0 -and (Test-Path -LiteralPath (Join-Path $dirs[0].FullName 'victory-amd.exe') -PathType Leaf)) {
+            $sourceRoot = $dirs[0].FullName
+        }
+    }
+    return $sourceRoot
+}
+
+function Test-UpdateStagingRoot([string]$SourceRoot) {
+    if ([string]::IsNullOrWhiteSpace($SourceRoot)) { return $false }
+    $exe = Join-Path $SourceRoot 'victory-amd.exe'
+    $ps1 = Join-Path $SourceRoot 'cyberpunk-rdna2-launcher.ps1'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { return $false }
+    if (-not (Test-Path -LiteralPath $ps1 -PathType Leaf)) { return $false }
+    try {
+        if ((Get-Item -LiteralPath $exe).Length -le 0 -or (Get-Item -LiteralPath $ps1).Length -le 0) { return $false }
+    } catch { return $false }
+    return ((Test-Path -LiteralPath (Join-Path $SourceRoot 'release-info.json') -PathType Leaf) -or (Test-Path -LiteralPath (Join-Path $SourceRoot 'build-info.json') -PathType Leaf))
+}
+
+function Install-UpdateFromZip([string]$ZipPath, [string]$LauncherRoot, [string]$StateDir, [string]$CurrentVersion, [string]$ExpectedTag = '', [string]$ExpectedSha256 = '') {
+    Ensure-ZipTypes
+    if ([string]::IsNullOrWhiteSpace($ZipPath) -or -not (Test-Path -LiteralPath $ZipPath -PathType Leaf)) { throw 'Update package not found.' }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedSha256)) {
+        $actualZipSha = Get-FileSha256 $ZipPath
+        if ($actualZipSha -ne $ExpectedSha256.ToLowerInvariant()) { throw 'Update package SHA-256 verification failed.' }
+    }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $stagingParent = Join-Path $StateDir 'updates\staging'
+    $stagingDir = Join-Path $stagingParent ('update-' + $stamp + '-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    try {
+        $sourceRoot = Expand-UpdateStagingZip $ZipPath $stagingDir
+        if (-not (Test-UpdateStagingRoot $sourceRoot)) { throw 'Update package does not contain the required version files.' }
+        if (-not [string]::IsNullOrWhiteSpace($ExpectedTag)) {
+            $relInfoPath = Join-Path $sourceRoot 'release-info.json'
+            if (Test-Path -LiteralPath $relInfoPath -PathType Leaf) {
+                $doc = $null
+                try { $doc = [IO.File]::ReadAllText($relInfoPath, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { throw 'Update package release-info.json is invalid.' }
+                $tag = [string](Get-ObjectProp $doc 'tag' '')
+                if ($tag -and $tag -ne $ExpectedTag) { throw ("Update package tag mismatch: " + $tag + " != " + $ExpectedTag) }
+            }
+        }
+        $preDir = Join-Path $StateDir ('recovery\pre-update-' + $stamp)
+        $preCount = Copy-VersionFiles $LauncherRoot $preDir -IncludeLegacy
+        if ($preCount -le 0) { throw 'No current version files found for the pre-update backup.' }
+        $healthyVersion = $CurrentVersion
+        if ([string]::IsNullOrWhiteSpace($healthyVersion)) { $healthyVersion = $script:VersionLabel }
+        $null = Save-HealthySnapshot $LauncherRoot $StateDir $healthyVersion
+        $touched = New-Object System.Collections.Generic.List[string]
+        $hasMenu = Test-Path -LiteralPath (Join-Path $sourceRoot 'mods\BogdyMenu')
+        try {
+            foreach ($rel in $script:VersionItems) {
+                if ($rel -match '^mods\\BogdyMunu' -and $hasMenu) { continue }
+                $from = Join-Path $sourceRoot $rel
+                if (-not (Test-Path -LiteralPath $from)) { continue }
+                $touched.Add([string]$rel)
+                $to = Join-Path $LauncherRoot $rel
+                if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+                $parent = Split-Path -Parent $to
+                if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+                Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+            }
+            if ($touched.Count -eq 0) { throw 'No version files were found in the update package.' }
+            foreach ($rel in $touched.ToArray()) {
+                $from = Join-Path $sourceRoot ([string]$rel)
+                $to = Join-Path $LauncherRoot ([string]$rel)
+                if (-not (Compare-PathHash $from $to)) { throw ("File verification failed after install: " + [string]$rel) }
+            }
+            if (-not (Test-Path -LiteralPath (Join-Path $LauncherRoot 'victory-amd.exe') -PathType Leaf)) { throw 'Installed engine file is missing.' }
+            if (-not (Test-Path -LiteralPath (Join-Path $LauncherRoot 'cyberpunk-rdna2-launcher.ps1') -PathType Leaf)) { throw 'Installed launcher file is missing.' }
+        } catch {
+            $installErr = $_.Exception.Message
+            $rollbackErr = ''
+            try { $null = Restore-VersionItems $preDir $LauncherRoot $touched.ToArray() } catch { $rollbackErr = $_.Exception.Message }
+            if ($rollbackErr) { throw ('Update install failed and rollback had an error: ' + $installErr + ' / ' + $rollbackErr) }
+            throw ('Update install failed and was rolled back: ' + $installErr)
+        }
+        return @{ Installed = $touched.ToArray(); PreUpdateDir = $preDir; StagingDir = $stagingDir }
+    } finally {
+        if (Test-Path -LiteralPath $stagingDir) { Remove-Item -LiteralPath $stagingDir -Recurse -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $stagingParent) {
+            $left = @(Get-ChildItem -LiteralPath $stagingParent -Force -ErrorAction SilentlyContinue)
+            if ($left.Count -eq 0) { Remove-Item -LiteralPath $stagingParent -Force -ErrorAction SilentlyContinue }
+        }
+    }
+}
+
 function Get-CurrentReleaseInfo([string]$LauncherRoot) {
     $info = @{ Tag = ''; Version = ''; Commit = ''; Zip = ''; Sha256 = '' }
     $release = Join-Path $LauncherRoot 'release-info.json'
@@ -1125,8 +1292,8 @@ function Get-CurrentReleaseInfo([string]$LauncherRoot) {
             try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
         }
     }
-    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-7' }
-    if (-not $info.Version) { $info.Version = 'Core 7' }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-8' }
+    if (-not $info.Version) { $info.Version = 'Core 8' }
     return $info
 }
 
@@ -1402,7 +1569,7 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
         if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
-        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch')) {
+        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install')) {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
@@ -1511,12 +1678,12 @@ function Invoke-SelfTest {
         if ($afterSave.Count -ne 1 -or (Get-ObjectProp $afterSave[0] 'id' '') -ne 'selftest2') { throw 'batch-preserving result save failed' }
         if (@(Load-BenchBatches $script:StateDir).Count -ne 1) { throw 'batch lost after result save' }
 
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-8') -ne 'update') { throw 'release compare update' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-7') -ne 'current') { throw 'release compare current' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-6') -ne 'newer') { throw 'release compare newer' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-7' 'cyberpunk-rdna2-core-7-hotfix') -ne 'different') { throw 'release compare different' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-9') -ne 'update') { throw 'release compare update' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-8') -ne 'current') { throw 'release compare current' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-7') -ne 'newer') { throw 'release compare newer' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-8-hotfix') -ne 'different') { throw 'release compare different' }
         $riFallback = Get-CurrentReleaseInfo $tempBase
-        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-7' -or $riFallback.Version -ne 'Core 7') { throw 'release info fallback' }
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-8' -or $riFallback.Version -ne 'Core 8') { throw 'release info fallback' }
         [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-9","version":"Core 9","commit":"deadbeef"}', [Text.Encoding]::UTF8)
         $ri = Get-CurrentReleaseInfo $tempBase
         if ($ri.Tag -ne 'cyberpunk-rdna2-core-9' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
@@ -1528,7 +1695,7 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText($crashLog + '.exit.json', '{"ExitCode": -2005270523, "ExitCodeHex": "0x887A0005"}', [Text.Encoding]::UTF8)
         $crash = Find-LatestCrash $crashLogs
         if (-not $crash.Detected -or -not $crash.Dred) { throw 'crash marker detection failed' }
-        $report = New-CrashReport $crash $script:StateDir 'C:\game' 'Core 7' 'upscaler=fsr' 'RX 6800 XT'
+        $report = New-CrashReport $crash $script:StateDir 'C:\game' 'Core 8' 'upscaler=fsr' 'RX 6800 XT'
         if (-not $report -or -not (Test-Path -LiteralPath $report -PathType Leaf)) { throw 'crash report not created' }
         if (-not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($report, '.json')) -PathType Leaf)) { throw 'crash report json not created' }
         $cleanLogs = Join-Path $tempBase 'logs-clean'
@@ -1546,11 +1713,11 @@ function Invoke-SelfTest {
         $cacheMarker = Join-Path $cacheShaders 'cache-test.bin'
         [IO.File]::WriteAllText($cacheMarker, 'cachedata', [Text.Encoding]::ASCII)
         $recBackupDir = Join-Path $script:StateDir 'recovery\backups'
-        $recBackup = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) $cacheDir $recBackupDir 'Core 7'
+        $recBackup = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) $cacheDir $recBackupDir 'Core 8'
         if (-not (Test-Path -LiteralPath $recBackup.Path -PathType Leaf)) { throw 'recovery backup not created' }
         if ($recBackup.DataFiles -lt 1 -or $recBackup.CacheFiles -lt 1) { throw 'recovery backup empty' }
         $bkInfo = Get-RecoveryBackupInfo $recBackup.Path
-        if (-not $bkInfo -or (Get-ObjectProp $bkInfo 'version' '') -ne 'Core 7') { throw 'recovery backup manifest missing' }
+        if (-not $bkInfo -or (Get-ObjectProp $bkInfo 'version' '') -ne 'Core 8') { throw 'recovery backup manifest missing' }
         [IO.File]::WriteAllText($settings, "[picture]`r`nupscaler = corrupt`r`n", [Text.Encoding]::UTF8)
         Remove-Item -LiteralPath $cacheMarker -Force
         $restoreResult = Restore-RecoveryBackup $recBackup.Path (Get-DataDirectory $script:LocalAppData) $cacheDir
@@ -1567,7 +1734,7 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'scripts\PLAY_AMD.ps1'), 'script-v1', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'launcher\cyberpunk-rdna2-launcher.ps1'), 'launcher-v1', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'theme-v1', [Text.Encoding]::ASCII)
-        $healthyManifest = Save-HealthySnapshot $fakeRoot $script:StateDir 'Core 7'
+        $healthyManifest = Save-HealthySnapshot $fakeRoot $script:StateDir 'Core 8'
         if ((Get-ObjectProp $healthyManifest 'copied' 0) -lt 4) { throw 'healthy snapshot copy count' }
         if (-not (Get-HealthyInfo $script:StateDir)) { throw 'healthy snapshot manifest missing' }
         [IO.File]::WriteAllText((Join-Path $fakeRoot 'victory-amd.exe'), 'exe-broken', [Text.Encoding]::ASCII)
@@ -1582,6 +1749,94 @@ function Invoke-SelfTest {
         if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini')) -ne 'theme-v1') { throw 'healthy rollback theme' }
         if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'mods\BogdyMenu\other.ini')) -ne 'keep-me') { throw 'healthy rollback removed unrelated mod' }
         if (-not (Test-Path -LiteralPath (Join-Path $preRollback 'victory-amd.exe') -PathType Leaf)) { throw 'pre-rollback copy missing' }
+
+        $updRoot = Join-Path $tempBase 'update-root'
+        $updState = Join-Path $tempBase 'update-state'
+        New-Item -ItemType Directory -Force -Path (Join-Path $updRoot 'scripts'), (Join-Path $updRoot 'launcher'), (Join-Path $updRoot 'mods\BogdyMenu\themes') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $updRoot 'victory-amd.exe'), 'old-exe', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'build-info.json'), '{"commit":"old"}', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-7","version":"Core 7"}', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'cyberpunk-rdna2-launcher.ps1'), 'old-root-launcher', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'scripts\PLAY_AMD.ps1'), 'old-script', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'launcher\cyberpunk-rdna2-launcher.ps1'), 'old-launcher', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'old-theme', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'mods\BogdyMenu\other.ini'), 'keep-mod', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $updRoot 'user-save.txt'), 'keep-save', [Text.Encoding]::ASCII)
+        $null = Save-HealthySnapshot $updRoot $updState 'Core 7'
+        $pkgSrc = Join-Path $tempBase 'update-pkg-src'
+        New-Item -ItemType Directory -Force -Path (Join-Path $pkgSrc 'scripts'), (Join-Path $pkgSrc 'launcher'), (Join-Path $pkgSrc 'mods\BogdyMenu\themes') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'victory-amd.exe'), 'new-exe', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'build-info.json'), '{"commit":"new"}', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-8","version":"Core 8"}', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'cyberpunk-rdna2-launcher.ps1'), 'new-root-launcher', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'scripts\PLAY_AMD.ps1'), 'new-script', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'scripts\NEW_SCRIPT.ps1'), 'new-extra-script', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'launcher\cyberpunk-rdna2-launcher.ps1'), 'new-launcher', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $pkgSrc 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'new-theme', [Text.Encoding]::ASCII)
+        $badPkgSrc = Join-Path $tempBase 'update-bad-src'
+        New-Item -ItemType Directory -Force -Path $badPkgSrc | Out-Null
+        [IO.File]::WriteAllText((Join-Path $badPkgSrc 'victory-amd.exe'), 'x', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $badPkgSrc 'build-info.json'), '{}', [Text.Encoding]::ASCII)
+        if (Test-UpdateStagingRoot $badPkgSrc) { throw 'staging validation accepted missing launcher' }
+        $updZip = Join-Path $tempBase 'update-package.zip'
+        [IO.Compression.ZipFile]::CreateFromDirectory($pkgSrc, $updZip)
+        $probeStage = Join-Path $tempBase 'probe-stage'
+        if (-not (Test-UpdateStagingRoot (Expand-UpdateStagingZip $updZip $probeStage))) { throw 'staging validation rejected valid package' }
+        $updZipSha = Get-FileSha256 $updZip
+        $updInstall = Install-UpdateFromZip $updZip $updRoot $updState 'Core 7' 'cyberpunk-rdna2-core-8' $updZipSha
+        if (@($updInstall.Installed).Count -lt 4) { throw 'update install count' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'victory-amd.exe')) -ne 'new-exe') { throw 'update install exe' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'build-info.json')) -ne '{"commit":"new"}') { throw 'update install build-info' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'release-info.json')) -ne '{"tag":"cyberpunk-rdna2-core-8","version":"Core 8"}') { throw 'update install release-info' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'cyberpunk-rdna2-launcher.ps1')) -ne 'new-root-launcher') { throw 'update install launcher script' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'scripts\PLAY_AMD.ps1')) -ne 'new-script') { throw 'update install scripts' }
+        if (-not (Test-Path -LiteralPath (Join-Path $updRoot 'scripts\NEW_SCRIPT.ps1') -PathType Leaf)) { throw 'update install new script' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'launcher\cyberpunk-rdna2-launcher.ps1')) -ne 'new-launcher') { throw 'update install launcher dir' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini')) -ne 'new-theme') { throw 'update install theme' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'mods\BogdyMenu\other.ini')) -ne 'keep-mod') { throw 'update install touched unrelated mod' }
+        if ([IO.File]::ReadAllText((Join-Path $updRoot 'user-save.txt')) -ne 'keep-save') { throw 'update install touched save' }
+        if ([IO.File]::ReadAllText((Join-Path $updInstall.PreUpdateDir 'victory-amd.exe')) -ne 'old-exe') { throw 'pre-update backup exe' }
+        if ([IO.File]::ReadAllText((Join-Path $updInstall.PreUpdateDir 'scripts\PLAY_AMD.ps1')) -ne 'old-script') { throw 'pre-update backup script' }
+        $updHealthy = Get-HealthyInfo $updState
+        if (-not $updHealthy -or (Get-ObjectProp $updHealthy 'version' '') -ne 'Core 7') { throw 'update healthy snapshot not refreshed' }
+        if ([IO.File]::ReadAllText((Join-Path $updState 'healthy\files\victory-amd.exe')) -ne 'old-exe') { throw 'updated healthy snapshot content' }
+        if (@(Get-ChildItem -LiteralPath (Join-Path $updState 'recovery') -Directory -Filter 'healthy-old-*' -ErrorAction SilentlyContinue).Count -lt 1) { throw 'old healthy snapshot not kept' }
+        if (Test-Path -LiteralPath ([string]$updInstall.StagingDir)) { throw 'staging not cleaned after install' }
+        if (-not (Compare-PathHash (Join-Path $pkgSrc 'victory-amd.exe') (Join-Path $updRoot 'victory-amd.exe'))) { throw 'hash compare equal' }
+        if (Compare-PathHash (Join-Path $pkgSrc 'victory-amd.exe') (Join-Path $updRoot 'build-info.json')) { throw 'hash compare different' }
+        $shaFailed = $false
+        try { $null = Install-UpdateFromZip $updZip $updRoot $updState 'Core 8' 'cyberpunk-rdna2-core-8' ('0' * 64) } catch { $shaFailed = $true }
+        if (-not $shaFailed) { throw 'update sha mismatch not rejected' }
+        $tagFailed = $false
+        try { $null = Install-UpdateFromZip $updZip $updRoot $updState 'Core 8' 'cyberpunk-rdna2-core-99' $updZipSha } catch { $tagFailed = $true }
+        if (-not $tagFailed) { throw 'update tag mismatch not rejected' }
+        $unsafeZip = Join-Path $tempBase 'unsafe-update.zip'
+        Ensure-ZipTypes
+        $uz = [IO.Compression.ZipFile]::Open($unsafeZip, [IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $entry = $uz.CreateEntry('../evil.txt')
+            $writer = New-Object System.IO.StreamWriter($entry.Open(), [Text.UTF8Encoding]::new($false))
+            try { $writer.Write('evil') } finally { $writer.Dispose() }
+        } finally { $uz.Dispose() }
+        $unsafeBlocked = $false
+        try { $null = Expand-UpdateStagingZip $unsafeZip (Join-Path $tempBase 'unsafe-stage') } catch { $unsafeBlocked = $true }
+        if (-not $unsafeBlocked) { throw 'unsafe zip entry accepted' }
+        $rbRoot = Join-Path $tempBase 'update-rollback-root'
+        New-Item -ItemType Directory -Force -Path (Join-Path $rbRoot 'scripts') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $rbRoot 'victory-amd.exe'), 'old2-exe', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $rbRoot 'scripts\PLAY_AMD.ps1'), 'old2-script', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $rbRoot 'mods'), 'mods-is-a-file', [Text.Encoding]::ASCII)
+        $rbState = Join-Path $tempBase 'update-rollback-state'
+        $rbFailed = $false
+        $rbErr = ''
+        try { $null = Install-UpdateFromZip $updZip $rbRoot $rbState 'Core 7' 'cyberpunk-rdna2-core-8' $updZipSha } catch { $rbFailed = $true; $rbErr = $_.Exception.Message }
+        if (-not $rbFailed) { throw 'update replacement failure not triggered' }
+        if ($rbErr -notmatch 'rolled back') { throw ('update rollback message missing: ' + $rbErr) }
+        if ([IO.File]::ReadAllText((Join-Path $rbRoot 'victory-amd.exe')) -ne 'old2-exe') { throw 'update rollback exe' }
+        if ([IO.File]::ReadAllText((Join-Path $rbRoot 'scripts\PLAY_AMD.ps1')) -ne 'old2-script') { throw 'update rollback scripts' }
+        if ([IO.File]::ReadAllText((Join-Path $rbRoot 'mods')) -ne 'mods-is-a-file') { throw 'update rollback altered unrelated file' }
+        if (Test-Path -LiteralPath (Join-Path $rbRoot 'launcher')) { throw 'update rollback left new launcher dir' }
+        if (Test-Path -LiteralPath (Join-Path $rbRoot 'release-info.json')) { throw 'update rollback left new release-info' }
 
         Write-Host 'cyberpunk-rdna2 launcher self-test OK'
     } finally {
@@ -1678,6 +1933,10 @@ $script:UpdDest = ''
 $script:UpdAssetSize = 0
 $script:UpdAssetName = ''
 $script:UpdDownloadBusy = $false
+$script:UpdDownloadedVerified = $false
+$script:UpdDownloadedSha = ''
+$script:UpdDownloadExpectedSha = ''
+$script:UpdInstallBusy = $false
 $script:UpdChecked = $false
 $script:ActiveStartedAt = $null
 $script:ActivePanel = 'main'
@@ -2149,6 +2408,7 @@ $xaml = @'
                 <TextBlock x:Name="UpdLatestTitle" Style="{StaticResource SectionHeader}"/>
                 <TextBlock x:Name="UpdLatestText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
                 <TextBlock x:Name="UpdProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <Button x:Name="UpdInstallBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,8" Background="#2A0B2A" BorderBrush="#5CE8FF"/>
                 <Button x:Name="UpdOpenFolderBtn" Style="{StaticResource NeonButton}"/>
               </StackPanel>
             </ScrollViewer>
@@ -2302,6 +2562,7 @@ $script:UpdStatusText = N 'UpdStatusText'
 $script:UpdLatestTitle = N 'UpdLatestTitle'
 $script:UpdLatestText = N 'UpdLatestText'
 $script:UpdProgressText = N 'UpdProgressText'
+$script:UpdInstallBtn = N 'UpdInstallBtn'
 $script:UpdOpenFolderBtn = N 'UpdOpenFolderBtn'
 
 function Add-TextItem($Control, [string]$Key) {
@@ -2376,6 +2637,7 @@ Add-TextItem $script:UpdCheckBtn 'upd_check'
 Add-TextItem $script:UpdOpenReleaseBtn 'upd_open_release'
 Add-TextItem $script:UpdDownloadBtn 'upd_download'
 Add-TextItem $script:UpdLatestTitle 'upd_latest_title'
+Add-TextItem $script:UpdInstallBtn 'upd_install'
 Add-TextItem $script:UpdOpenFolderBtn 'upd_open_folder'
 
 function Set-Status([string]$Text) {
@@ -3330,11 +3592,14 @@ function Refresh-UpdateUi {
     } else {
         $script:UpdLatestText.Text = T 'upd_latest_unknown'
     }
-    if (-not $script:UpdDownloadBusy) { $script:UpdProgressText.Text = '' }
-    $script:UpdCheckBtn.IsEnabled = (-not $script:UpdDownloadBusy)
-    $script:UpdOpenReleaseBtn.IsEnabled = ($null -ne $script:UpdRelease)
-    $script:UpdDownloadBtn.IsEnabled = ((-not $script:UpdDownloadBusy) -and ($null -ne $script:UpdRelease) -and [bool]$script:UpdRelease.AssetUrl)
-    $script:UpdOpenFolderBtn.IsEnabled = (-not $script:UpdDownloadBusy)
+    if (-not $script:UpdDownloadBusy -and -not $script:UpdInstallBusy) { $script:UpdProgressText.Text = '' }
+    $busyAny = ($script:UpdDownloadBusy -or $script:UpdInstallBusy)
+    $verified = ([bool]$script:UpdDownloadedVerified) -and (-not [string]::IsNullOrWhiteSpace([string]$script:UpdDest)) -and (Test-Path -LiteralPath ([string]$script:UpdDest) -PathType Leaf)
+    $script:UpdCheckBtn.IsEnabled = (-not $busyAny)
+    $script:UpdOpenReleaseBtn.IsEnabled = (($null -ne $script:UpdRelease) -and (-not $script:UpdInstallBusy))
+    $script:UpdDownloadBtn.IsEnabled = ((-not $busyAny) -and ($null -ne $script:UpdRelease) -and [bool]$script:UpdRelease.AssetUrl)
+    $script:UpdOpenFolderBtn.IsEnabled = (-not $busyAny)
+    $script:UpdInstallBtn.IsEnabled = ($verified -and (-not $busyAny))
 }
 
 function Check-Updates {
@@ -3426,6 +3691,9 @@ function Start-UpdateDownload {
     $script:UpdDest = $dest
     $script:UpdAssetSize = [int64]$script:UpdRelease.AssetSize
     $script:UpdAssetName = $assetName
+    $script:UpdDownloadedVerified = $false
+    $script:UpdDownloadedSha = ''
+    $script:UpdDownloadExpectedSha = ''
     $script:UpdDownloadBusy = $true
     try {
         $script:UpdJob = Start-Job -ScriptBlock {
@@ -3494,6 +3762,9 @@ function Update-UpdateDownload {
     $destName = [IO.Path]::GetFileName([string]$script:UpdDest)
     if (-not $obj -or -not [bool](Get-ObjectProp $obj 'Ok' $false)) {
         $err = [string](Get-ObjectProp $obj 'Error' (T 'upd_download_unknown_error'))
+        $script:UpdDownloadedVerified = $false
+        $script:UpdDownloadedSha = ''
+        $script:UpdDownloadExpectedSha = ''
         Set-UpdateStatus 'upd_download_failed' @($err)
         Add-Log (Format-Text (T 'log_update_failed') @($err))
         Refresh-UpdateUi
@@ -3504,18 +3775,93 @@ function Update-UpdateDownload {
     $expected = [string](Get-ObjectProp $obj 'Expected' '')
     if ($expected) {
         if ($actual -eq $expected) {
+            $script:UpdDownloadedVerified = $true
+            $script:UpdDownloadedSha = $actual
+            $script:UpdDownloadExpectedSha = $expected
             Set-UpdateStatus 'upd_download_done' @($destName)
             Add-Log (Format-Text (T 'log_update_verified') @($destName, $actual))
         } else {
+            $script:UpdDownloadedVerified = $false
+            $script:UpdDownloadedSha = $actual
+            $script:UpdDownloadExpectedSha = $expected
             Set-UpdateStatus 'upd_download_mismatch' @($destName, $actual, $expected)
             Add-Log (Format-Text (T 'log_update_failed') @('sha256 mismatch'))
         }
     } else {
+        $script:UpdDownloadedVerified = $false
+        $script:UpdDownloadedSha = $actual
+        $script:UpdDownloadExpectedSha = ''
         Set-UpdateStatus 'upd_download_done_unverified' @($destName)
         Add-Log (Format-Text (T 'log_update_downloaded') @($destName))
     }
     Refresh-UpdateUi
     $script:UpdProgressText.Text = Format-Text (T ([string]$script:UpdStatus.Key)) $script:UpdStatus.Args
+}
+
+function Start-UpdatedLauncher {
+    $exe = Join-Path $script:BuildRoot 'cyberpunk-rdna2-launcher.exe'
+    if (Test-Path -LiteralPath $exe -PathType Leaf) {
+        Start-Process -FilePath $exe -WorkingDirectory $script:BuildRoot | Out-Null
+        return
+    }
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    if (-not (Test-Path -LiteralPath $ps -PathType Leaf)) { $ps = 'powershell.exe' }
+    $scriptPath = Join-Path $script:BuildRoot 'cyberpunk-rdna2-launcher.ps1'
+    if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) { throw 'Updated launcher script is missing.' }
+    $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $scriptPath + '" -Root "' + $script:BuildRoot + '"'
+    Start-Process -FilePath $ps -ArgumentList $arg -WorkingDirectory $script:BuildRoot -WindowStyle Hidden | Out-Null
+}
+
+function Install-UpdateUi {
+    if ($script:UpdInstallBusy) { return }
+    if (-not [bool]$script:UpdDownloadedVerified -or [string]::IsNullOrWhiteSpace([string]$script:UpdDest) -or -not (Test-Path -LiteralPath ([string]$script:UpdDest) -PathType Leaf)) {
+        Set-UpdateStatus 'upd_install_need_download'
+        return
+    }
+    if ($script:Busy -or $script:ActiveProcess) {
+        Set-UpdateStatus 'upd_install_busy'
+        return
+    }
+    $running = Get-Process -Name 'victory-amd', 'game_scarlett_master' -ErrorAction SilentlyContinue
+    if ($running) {
+        Set-UpdateStatus 'upd_install_busy'
+        return
+    }
+    $script:UpdInstallBusy = $true
+    Refresh-UpdateUi
+    Set-UpdateStatus 'upd_installing'
+    $script:UpdProgressText.Text = T 'upd_installing'
+    $cur = Get-CurrentReleaseInfo $script:BuildRoot
+    $expectedTag = ''
+    if ($script:UpdRelease) { $expectedTag = [string]$script:UpdRelease.Tag }
+    try {
+        $res = Install-UpdateFromZip ([string]$script:UpdDest) $script:BuildRoot $script:StateDir ([string]$cur.Version) $expectedTag ([string]$script:UpdDownloadExpectedSha)
+        $preDir = [string]$res.PreUpdateDir
+        Add-Log (Format-Text (T 'log_update_installed') @($expectedTag, $preDir))
+        Set-UpdateStatus 'upd_install_done' @($expectedTag)
+        Refresh-UpdateUi
+        $script:UpdProgressText.Text = Format-Text (T 'upd_install_done') @($expectedTag)
+        try {
+            Start-UpdatedLauncher
+            $script:UpdInstallBusy = $false
+            $script:Window.Close()
+            return
+        } catch {
+            $script:UpdInstallBusy = $false
+            Set-UpdateStatus 'upd_install_restart_failed' @($_.Exception.Message)
+            Add-Log (Format-Text (T 'log_update_install_failed') @($_.Exception.Message))
+            Refresh-UpdateUi
+            $script:UpdProgressText.Text = Format-Text (T 'upd_install_restart_failed') @($_.Exception.Message)
+            return
+        }
+    } catch {
+        $script:UpdInstallBusy = $false
+        $err = $_.Exception.Message
+        Set-UpdateStatus 'upd_install_failed' @($err)
+        Add-Log (Format-Text (T 'log_update_install_failed') @($err))
+        Refresh-UpdateUi
+        $script:UpdProgressText.Text = Format-Text (T 'upd_install_failed') @($err)
+    }
 }
 
 function Update-BackgroundAnimation {
@@ -3975,6 +4321,7 @@ function Initialize-Ui {
     $script:RecRollbackBtn.Add_Click({ Rollback-HealthyUi })
     $script:UpdCheckBtn.Add_Click({ Check-Updates })
     $script:UpdDownloadBtn.Add_Click({ Start-UpdateDownload })
+    $script:UpdInstallBtn.Add_Click({ Install-UpdateUi })
     $script:UpdOpenReleaseBtn.Add_Click({
         if (-not $script:UpdRelease) { Set-UpdateStatus 'upd_need_check'; return }
         try { Start-Process -FilePath ([string]$script:UpdRelease.HtmlUrl) | Out-Null }

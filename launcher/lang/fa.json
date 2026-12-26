@@ -1,7 +1,7 @@
 {
   "app_title": "لانچر cyberpunk-rdna2",
   "brand_title": "cyberpunk-rdna2",
-  "brand_hint": "RDNA 2 // RX 6800 XT // CORE 7",
+  "brand_hint": "RDNA 2 // RX 6800 XT // CORE 8",
   "f10_theme_badge": "تم F10: cyberpunk-rdna2",
   "language_en": "EN",
   "language_fa": "FA",
@@ -258,5 +258,14 @@
   "log_update_check": "آخرین تگ GitHub Releases: {0}",
   "log_update_verified": "به‌روزرسانی دانلود و تأیید شد: {0} ({1})",
   "log_update_downloaded": "به‌روزرسانی دانلود شد: {0}",
-  "log_update_failed": "دانلود به‌روزرسانی ناموفق: {0}"
+  "log_update_failed": "دانلود به‌روزرسانی ناموفق: {0}",
+  "upd_install": "نصب به‌روزرسانی",
+  "upd_install_need_download": "اول به‌روزرسانی را دانلود و SHA-256 آن را تأیید کن.",
+  "upd_install_busy": "قبل از نصب به‌روزرسانی، بازی یا بنچمارک در حال اجرا را ببند.",
+  "upd_installing": "در حال استخراج بستهٔ به‌روزرسانی و نصب فایل‌های نسخه...",
+  "upd_install_done": "به‌روزرسانی {0} نصب شد. لانچر دوباره بارگذاری می‌شود...",
+  "upd_install_failed": "نصب به‌روزرسانی ناموفق بود: {0}",
+  "upd_install_restart_failed": "به‌روزرسانی نصب شد، اما لانچر دوباره اجرا نشد: {0}",
+  "log_update_installed": "به‌روزرسانی نصب شد: {0} (بکاپ پیش از به‌روزرسانی: {1})",
+  "log_update_install_failed": "نصب به‌روزرسانی ناموفق: {0}"
 }

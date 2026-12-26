@@ -19,6 +19,9 @@
 //! surfaces); `0`/`off`/`false`/`no` restores the old behaviour. A copy into
 //! exact-size textures is not possible for depth (D3D12 copies a depth
 //! texture whole only) and would cost memory and bandwidth.
+//!
+//! cyberpunk-rdna2: the dispatch path keeps its per-frame working set on the
+//! stack (no `Vec` allocation per dispatch).
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
@@ -30,6 +33,23 @@ const COLOUR: usize = 0;
 const DEPTH: usize = 1;
 const VECTORS: usize = 2;
 
+/// The places larger than the render size, in a fixed buffer (no heap
+/// allocation on the dispatch path).
+pub(crate) struct Oversized {
+    places: [usize; 3],
+    len: usize,
+}
+
+impl Oversized {
+    pub(crate) fn as_slice(&self) -> &[usize] {
+        &self.places[..self.len]
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
 /// Whether `size` is larger than `render` on either side.
 pub(crate) fn oversized(size: [u32; 2], render: [u32; 2]) -> bool {
     render[0] != 0 && render[1] != 0 && (size[0] > render[0] || size[1] > render[1])
@@ -37,13 +57,22 @@ pub(crate) fn oversized(size: [u32; 2], render: [u32; 2]) -> bool {
 
 /// The places of the inputs larger than `render` (motion vectors only when
 /// they are at render size).
-pub(crate) fn oversized_inputs(resources: &[Resource; 7], render: [u32; 2], vectors_at_output: bool) -> Vec<usize> {
-    [COLOUR, DEPTH, VECTORS]
-        .into_iter()
-        .filter(|&i| !(i == VECTORS && vectors_at_output))
-        .filter(|&i| !resources[i].resource.is_null())
-        .filter(|&i| oversized([resources[i].description.width, resources[i].description.height], render))
-        .collect()
+pub(crate) fn oversized_inputs(resources: &[Resource; 7], render: [u32; 2], vectors_at_output: bool) -> Oversized {
+    let mut out = Oversized { places: [0; 3], len: 0 };
+    for i in [COLOUR, DEPTH, VECTORS] {
+        if i == VECTORS && vectors_at_output {
+            continue;
+        }
+        let r = &resources[i];
+        if r.resource.is_null() {
+            continue;
+        }
+        if oversized([r.description.width, r.description.height], render) {
+            out.places[out.len] = i;
+            out.len += 1;
+        }
+    }
+    out
 }
 
 /// The descriptions of `places` given the render size (`BOGDY_FSR_INPUT_FIT`).
@@ -86,13 +115,14 @@ pub(crate) fn check(resources: &mut [Resource; 7], render: [u32; 2], vectors_at_
     let four = fsr4();
     static SAID: AtomicBool = AtomicBool::new(false);
     if !SAID.swap(true, Relaxed) {
-        let sizes: Vec<String> = places
-            .iter()
-            .map(|&i| format!("{}: {}x{}", i, resources[i].description.width, resources[i].description.height))
-            .collect();
+        let mut sizes = [String::new(), String::new(), String::new()];
+        let places = places.as_slice();
+        for (slot, &i) in sizes.iter_mut().zip(places) {
+            *slot = format!("{}: {}x{}", i, resources[i].description.width, resources[i].description.height);
+        }
         tracing::warn!(
             render = format_args!("{}x{}", render[0], render[1]),
-            inputs = ?sizes,
+            inputs = ?&sizes[..places.len()],
             version = crate::fsr::version().as_deref().unwrap_or("?"),
             fit = four && fit_asked(),
             "FSR: inputs larger than the render size (colour 0, depth 1, motion vectors 2); FSR 4.1.2 can draw a \
@@ -101,7 +131,7 @@ pub(crate) fn check(resources: &mut [Resource; 7], render: [u32; 2], vectors_at_
         );
     }
     if four && fit_asked() {
-        fit(resources, &places, render);
+        fit(resources, places.as_slice(), render);
         FITTED.fetch_add(1, Relaxed);
     }
     // Every 30 s while it happens (at 30 fps: every 900th such dispatch).
@@ -142,9 +172,10 @@ mod tests {
         rs[1] = named(1706, 960);
         rs[2] = named(2560, 1440);
         rs[6] = named(2560, 1440);
-        assert_eq!(oversized_inputs(&rs, [1706, 960], false), [0, 2]);
-        assert_eq!(oversized_inputs(&rs, [1706, 960], true), [0]);
-        fit(&mut rs, &[0, 2], [1706, 960]);
+        assert_eq!(oversized_inputs(&rs, [1706, 960], false).as_slice(), &[0, 2][..]);
+        assert_eq!(oversized_inputs(&rs, [1706, 960], true).as_slice(), &[0][..]);
+        let places = oversized_inputs(&rs, [1706, 960], false);
+        fit(&mut rs, places.as_slice(), [1706, 960]);
         assert_eq!((rs[0].description.width, rs[0].description.height), (1706, 960));
         assert_eq!(rs[6].description.width, 2560);
         assert!(oversized_inputs(&rs, [1706, 960], false).is_empty());

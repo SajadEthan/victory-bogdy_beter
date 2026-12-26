@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-3'
+$tag = 'cyberpunk-rdna2-core-4'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -61,6 +61,7 @@ foreach ($set in 'shader-replace', 'shader-replace-amd') {
 $docs = Join-Path $RepoRoot 'docs'
 Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-README.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'RT-PRESETS.md') -Destination (Join-Path $package 'RT-PRESETS.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'FSR-FG-RDNA2.md') -Destination (Join-Path $package 'FSR-FG-RDNA2.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'ROLLBACK.md') -Destination (Join-Path $package 'ROLLBACK.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'TEST-REPORT.md') -Destination (Join-Path $package 'TEST-REPORT.md') -Force
 
@@ -90,7 +91,7 @@ exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath $rtCmd -Encoding ascii
 }
 
-$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core3.zip"
+$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core4.zip"
 $zip = Join-Path $Dist $zipName
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

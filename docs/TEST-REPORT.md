@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 3 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 4 (3.1.1)
 
 ## Scope
 
@@ -10,9 +10,54 @@ This cumulative build covers:
 - applying the cyberpunk palette to the F9 performance panel and shared overlay palette;
 - Core 2: fixing the FSR 4.1.2 oversized-input/mask paths linked to black/corrupt transparent glass, and making the RDNA 2 LOD depth-reject tree shaders the default to remove tree LOD pop;
 - Core 3: three RX 6800 XT ray-tracing presets (`series-s`, `ps5`, `ps5-pro`) tuning BVH quality, refit rate, shadow resolution/sampling, title denoiser, VRAM use and frame budget, selectable in settings/F10, the generated launcher schema and packaged `PLAY-RT-*.cmd` launcher scripts;
+- Core 4: FSR 4.1.2 and Frame Generation fixes/optimizations for RDNA 2 (HUDless default, temporal pause reset, FG context reset, exact-size motion-vector copies and fitted input descriptions, pool/ring trim default, no per-frame Vec allocations, explicit FSR 3.1 FG fallback path logging);
 - packaging an installable Windows x64 (x86-64-v3) build with rollback instructions.
 
-FSR Frame Generation optimization, the full cyberpunk launcher and the benchmark/update center remain on the roadmap.
+The full cyberpunk launcher and the benchmark/recovery/update center remain on the roadmap.
+
+## Core 4: FSR 4.1.2 / Frame Generation fixes for RDNA 2
+
+### What was changed
+
+- `crates/bogdy-gpu/src/fsr_rdna2.rs` (new, overlaid by `patches/`): pure policy helpers with unit tests:
+  - `switch` / `fsr_hudless_enabled` / `pause_reset_enabled` / `pool_trim_enabled`: explicit `0/off/false/no` and `1/on/true/yes` honoured; unset/empty/auto/default follows the AMD default (`HUDless` on, pause reset on, pool trim on; non-AMD off for HUDless/trim).
+  - `copy_region`, `vectors_size`, `whole_source`: clamp copy regions to source dimensions and compute the motion-vector region (render size, or upscale size with display-resolution MVs).
+  - `FgPath` / `fg_path`: separates native FSR 4 FG (`4.x`) from the FSR 3.1 frame-interpolation fallback (`3.x`) for logging/documentation.
+- `crates/bogdy-gpu/src/fsr_inputs.rs`: replaced the per-dispatch `Vec` with a fixed 3-slot `Oversized` buffer; same counting/fitting behaviour and tests.
+- `crates/bogdy-gpu/src/hudless.rs` (via `tools/patch-upstream.py`): `BOGDY_FSR_HUDLESS` now defaults on for AMD when unset (explicit `off`/`0` respected); ring trim uses the AMD `BOGDY_FG_POOL_TRIM` default. Tests updated/added.
+- `crates/bogdy-gpu/src/fsr.rs` (via `tools/patch-upstream.py`):
+  - `BOGDY_UPSCALER_PAUSE_RESET` defaults on for AMD when unset (explicit `off`/`0` respected), using the shared helper.
+  - Dispatch uses fixed arrays for host resources, moves/transitions and missing-resource checks instead of three `Vec` allocations per frame.
+- `crates/bogdy-gpu/src/dlssfg.rs` (via `tools/patch-upstream.py`):
+  - `InputCopies` records `vectors_region` / `vectors_whole`; `input_copies` creates the motion-vector copy at the used region size (clamped to source), and `dispatched` copies with `CopyTextureRegion` for a partial region or `CopyResource` for the whole texture; depth copy remains whole-subresource and is fitted in the runtime description.
+  - `BOGDY_FG_POOL_TRIM` defaults on for AMD via the shared helper.
+  - `present` computes `fresh_feature` and includes it in the FG `reset` flag so a newly created context starts with `reset=true`.
+  - Context creation log includes `path = native FSR 4 frame generation` or `FSR 3.1 frame interpolation fallback ...`.
+- `crates/bogdy-gpu/src/fsrfg.rs` (via `tools/patch-upstream.py`):
+  - `Frame` gains `vectors_size`; `generate` validates it with `unfit_vectors` and passes fitted resource descriptions (`render` for depth, `vectors_size` for motion vectors) to `PrepareV2` (FSR 4.1.2 #218 guard extended to FG).
+  - Provider selection logs `path` via `fg_path`; unit test added for vector-size validation.
+- `crates/bogdy-game/src/settings.rs`: updated `fsr_hudless` about text (default on AMD, off switch).
+
+### Measurements: FPS, VRAM, quality and latency
+
+**Hardware measurement was not possible in this environment:** no physical RX 6800 XT/Windows desktop is available, so real FPS, VRAM, FG latency and visual output were not recorded on hardware. All numbers below are **source-based estimates/calculations**, detailed in `FSR-FG-RDNA2.md`:
+
+- VRAM estimate (4-byte textures): 12 full-size depth+MV copy pairs = ~354 MiB at 2560×1440 and ~796 MiB at 3840×2160; motion-vector copy shrink saves up to ~44% of that copy's VRAM/bandwidth at Ultra Quality; HUDless ring 6 textures = ~88 MiB at 1440p / ~199 MiB at 4K, trimmed to start at 2 textures (~29/66 MiB) and released when idle; total estimated saving ~100–500+ MiB depending on resolution/mode. Pool trim frees idle copies (max 4 kept while FG on, 0 after FG off).
+- FPS estimate: engine-side overhead removed is ~1–4% for the FSR dispatch path (no render-scale/sharpness change) and ~3–8% average for the FG path, up to 10–30% in VRAM-bound scenes (4K/heavy RT) from reduced VRAM pressure/copy bandwidth. This 10–30% target range is **estimated, not measured on RX 6800 XT**.
+- FSR FG on RX 6800 XT: native FSR 4 FG is not offered on RDNA 2; the runtime's FSR 3.1 frame interpolation provider is used on the layer pacer (`BOGDY_FSR_FG_PROXY=0`), documented with its quality limitations and estimated latency (~one display interval to a few ms GPU cost).
+
+### Validation
+
+- `cargo test -p bogdy-gpu --lib fsr_rdna2::` — switch parsing/defaults, AMD-only HUDless/trim defaults, copy region/vector sizing, FSR 4 vs FSR 3.1 provider path.
+- `cargo test -p bogdy-gpu --lib hudless::` — HUDless default follows AMD card, switch parsing, ring sizes and AMD defaults.
+- `cargo test -p bogdy-gpu --lib fsr::history_tests` — temporal reset/pause/gap tests still pass with the new default.
+- `cargo test -p bogdy-gpu --lib fsrfg::tests` — context/frame size validation plus new motion-vector region validation test.
+- Existing `fsr_inputs::`, `fsr_masks::`, `rt::lite_tests`, `bogdy-game settings::/preset_ps5::/highest::`, `bogdy-hle settings::rdna2_rt_profile_tests`, `settings::preset_ps5_tests` remain in the CI test step.
+- The Windows CI build compiles the patched engine (`scripts/BUILD_AMD.ps1`) and packages the Core 4 ZIP.
+
+### Limit
+
+No physical RX 6800 XT run was available to measure actual FPS/VRAM/FG latency or inspect HUDless/ghosting on hardware. Hardware validation of the 10–30% target, FSR 3.1 FG quality/latency and visual output is still required; `BOGDY_FSR_HUDLESS`, `BOGDY_UPSCALER_PAUSE_RESET`, `BOGDY_FG_POOL_TRIM`, `BOGDY_FSR_VERSION` and `BOGDY_FSR_FG_PROXY` allow A/B without editing files.
 
 ## Core 3: RX 6800 XT RT presets
 
@@ -165,5 +210,10 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 - `crates/bogdy-gpu/src/shader_replace.rs`
 - `crates/bogdy-gpu/src/fsr_inputs.rs`
 - `crates/bogdy-gpu/src/fsr_masks.rs`
+- `crates/bogdy-gpu/src/fsr_rdna2.rs`
+- `crates/bogdy-gpu/src/hudless.rs` (targeted edits by `tools/patch-upstream.py`)
+- `crates/bogdy-gpu/src/fsr.rs` (targeted edits by `tools/patch-upstream.py`)
+- `crates/bogdy-gpu/src/dlssfg.rs` (targeted edits by `tools/patch-upstream.py`)
+- `crates/bogdy-gpu/src/fsrfg.rs` (targeted edits by `tools/patch-upstream.py`)
 
 Generated at build time: the five `crates/bogdy-gpu/assets/` branding files listed above.

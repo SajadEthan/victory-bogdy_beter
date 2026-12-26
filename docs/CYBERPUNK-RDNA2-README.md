@@ -1,22 +1,26 @@
-# cyberpunk-rdna2 — Core 3: RDNA 2 RT Presets (based on VIctory Bogdy 3.1.1 Deluxe)
+# cyberpunk-rdna2 — Core 4: اصلاحات FSR 4.1.2 و Frame Generation روی RDNA 2 (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
 
-این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، تم و برند cyberpunk-rdna2 و سه پریست Ray Tracing بهینه‌شده برای **RX 6800 XT** را ارائه می‌دهد.
+این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، تم و برند cyberpunk-rdna2 و اصلاحات/بهینه‌سازی مسیر **FSR 4.1.2 و FSR Frame Generation** را ارائه می‌دهد.
 
 ## تغییرات این بیلد
 
-- **سه پریست RT برای RX 6800 XT:** در ردیف `ray_tracing` مقادیر جدید `series-s` (Xbox Series S، RT خیلی سبک)، `ps5` (PS5، RT کامل متعادل) و `ps5-pro` (PS5 Pro، حداکثر RT) اضافه شده‌اند. هر پریست به‌طور مستقل BVH، نرخ refit، رزولوشن/نمونه‌برداری سایه‌ها، دِنویزر، مصرف VRAM و بودجهٔ فریم را تنظیم می‌کند. جزئیات کامل، جدول مقادیر و برآوردها در [RT-PRESETS.md](RT-PRESETS.md) است. انتخاب از F10 (صفحهٔ Ray tracing)، `settings.ini` (`ray_tracing = ps5`)، اسکریپت‌های `PLAY-RT-*.cmd` داخل بسته و اسکیمای `settings.schema.json` لانچر انجام می‌شود.
-- **رفع علت شناخته‌شدهٔ کرش `DXGI_ERROR_DEVICE_REMOVED` / `0x887A0005` در تغییر کاراکتر:** در گزارش DRED کاربر روی RX 6800 (issue #618) کارت روی یک برنامهٔ سایهٔ RT (`RTShadowTrace32TemporalHQ_OneOver2RPP_TiledFarOnly`) با page fault در آدرس بی‌صاحب متوقف شده بود و descriptor slotهای داینامیک پیش از پایان submissionهای در حال اجرا آزاد می‌شدند. در این بیلد `BOGDY_SLOT_HOLD_INFLIGHT` روی AMD به‌صورت پیش‌فرض روشن است؛ slotها تا پایان submissionهای در حال اجرا نگه داشته می‌شوند. برای A/B تست می‌توانید `BOGDY_SLOT_HOLD_INFLIGHT=0` بگذارید.
-- **رفع لکه‌های سیاه/خرابی شیشه در FSR 4:** منبع FSR 4.1.2 را در برابر ورودی‌های بزرگ‌تر از رزولوشن رندر ایمن می‌کند (`BOGDY_FSR_INPUT_FIT` روی RDNA 2 برای FSR 4 به‌صورت پیش‌فرض روشن است) و برای FSR 4 ماسک‌های reactive/transparency را که AMD می‌گوید لازم ندارد به‌صورت پیش‌فرض نمی‌فرستد (`BOGDY_AMD_FSR_MASKS=off`). این دو مورد همان مسیرهایی هستند که در سورس 3.1.1 به‌عنوان علت تصویر خراب/نقطه‌های نادرست شیشه و سطوح شفاف نام برده شده‌اند. برای برگشت: `BOGDY_FSR_INPUT_FIT=0` یا `BOGDY_AMD_FSR_MASKS=on`.
-- **رفع پرش و ناپدید شدن درختان دوردست:** روی RDNA 2 شیدرهای LOD depth-reject (۱۳ برنامهٔ crossfade) به‌صورت پیش‌فرض فعال‌اند (`BOGDY_LOD_DEPTH_REJECT`)، بنابراین fade درختان با discard انجام نمی‌شود و pop/pitch دوردست کم می‌شود. برای برگشت: `BOGDY_LOD_DEPTH_REJECT=0`.
-- **تم سایبرپانک روی F9 و صفحهٔ آماده‌سازی شیدر:** پالت F9 و پیام‌های بارگذاری به مشکی/بنفش، سرخابی نئونی، فیروزه‌ای و زرد نئونی تغییر کرده‌اند. رفتار شمارش شیدرها و اطلاعات F9 دست‌نخورده است.
-- **برند cyberpunk-rdna2:** صفحهٔ شروع (شمارش/آماده‌سازی شیدر)، هدر F9 و F10، عنوان پنجره و آیکون برنامه با نام و نشان cyberpunk-rdna2 نمایش داده می‌شوند. متن‌های `BY BOGDY` در صفحهٔ شروع با `CYBERPUNK-RDNA2` جایگزین شده‌اند.
-- **حفظ نصب، سیو، تنظیمات و کش:** مسیر داده‌ها، سیوها، تنظیمات، کش شیدر و نام فایل‌های موتور تغییر نکرده‌اند. `victory-amd.exe` همچنان همان نام را دارد.
+- **رفع ghosting و مشکلات HUD در Frame Generation:** روی AMD (از جمله RX 6800 XT) کپچر رنگِ بدون HUD (`BOGDY_FSR_HUDLESS`) وقتی سوییچ تنظیم نشده باشد **پیش‌فرض روشن** است؛ پس HUD و متن‌ها در فریم‌های تولیدشده دوباره‌سازی/ghost نمی‌شوند. برای برگشت: `BOGDY_FSR_HUDLESS=0` (یا در `settings.ini`: `fsr_hudless = off`).
+- **رفع ghosting تاریخچهٔ زمانی:** reset تاریخچهٔ FSR بعد از توقف بیش از ۱ ثانیه (منو، لودینگ، نقشه) روی AMD **پیش‌فرض روشن** است (`BOGDY_UPSCALER_PAUSE_RESET`؛ برای برگشت `=0`). علاوه بر این، وقتی context فریم‌جنریشن به‌خاطر تغییر رزولوشن/فلگ‌ها تازه ساخته می‌شود، فریم اول با `reset=true` می‌رود تا تاریخچهٔ قبلی وارد context تازه نشود.
+- **رفع خرابی تصویر و عدم تطابق motion vector هنگام Frame Generation:** کپی‌های depth/motion-vector دیگر در اندازهٔ کامل تکسچر عنوان ساخته نمی‌شوند؛ motion vector فقط از ناحیهٔ مصرفی (`render` یا `upscale` برای MVهای display-resolution) کپی می‌شود و description ورودی‌ها به runtime با اندازهٔ `renderSize`/ناحیهٔ مصرفی fit می‌شود (همان محافظ FSR 4.1.2 / FidelityFX-SDK #218 که به Frame Generation هم تعمیم داده شد). تکسچر کوچک‌تر از ناحیهٔ مصرفی هم قبل از dispatch رد می‌شود.
+- **بهینه‌سازی و VRAM:** کپی‌های idle و رینگ HUDless با `BOGDY_FG_POOL_TRIM` روی AMD پیش‌فرض آزاد می‌شوند (رینگ از ۲ تکسچر شروع می‌کند، حداکثر ۶، و بی‌استفاده آزاد می‌شود؛ کپی‌های FG بعد از خاموش‌شدن FG آزاد می‌شوند). تخصیص‌های `Vec` در هر dispatch مسیر FSR حذف شدند و روی stack رفتند. هیچ کاهشی در رزولوشن رندر، پریست کیفیت FSR یا شدت شارپنینگ داده نشده است.
+- **مسیر پایدار FSR Frame Generation روی RX 6800 XT:** FSR 4 Frame Generation بومی فقط روی RX 9000 (RDNA 4) موجود است؛ روی RX 6800 XT رانتایم AMD نسخهٔ **FSR 3.1 frame interpolation** را ارائه می‌دهد و مسیر پایدار همین است (pacer داخلی لایه با `BOGDY_FSR_FG_PROXY=0` که اسکریپت Radeonهای قدیمی‌تر ست می‌کند). لاگ هنگام ساخت context صریحاً `provider` و `path` را نشان می‌دهد. کیفیت، محدودیت artifactها (حرکت سریع دوربین/شفافیت/ذرات) و تأخیر تخمینی (حدود یک بازهٔ نمایش تا چند میلی‌ثانیه) در [FSR-FG-RDNA2.md](FSR-FG-RDNA2.md) مستند شده است.
+- **بهینه‌سازی FSR 4.1.2:** محافظ‌های Core 2 فعال می‌مانند (`BOGDY_FSR_INPUT_FIT` پیش‌فرض روشن با FSR 4، `BOGDY_AMD_FSR_MASKS=off` پیش‌فرض با FSR 4) و مسیر dispatch بدون تخصیص حافظهٔ اضافی است. جزئیات کامل، جدول برآورد FPS/VRAM و روش اندازه‌گیری در [FSR-FG-RDNA2.md](FSR-FG-RDNA2.md) آمده است.
+- **سه پریست RT برای RX 6800 XT:** در ردیف `ray_tracing` مقادیر `series-s` (Xbox Series S)، `ps5` (PS5) و `ps5-pro` (PS5 Pro) باقی مانده‌اند. جزئیات در [RT-PRESETS.md](RT-PRESETS.md) است و از F10، `settings.ini` و اسکریپت‌های `PLAY-RT-*.cmd` انتخاب می‌شوند.
+- **رفع علت شناخته‌شدهٔ کرش `DXGI_ERROR_DEVICE_REMOVED` / `0x887A0005` در تغییر کاراکتر:** `BOGDY_SLOT_HOLD_INFLIGHT` روی AMD پیش‌فرض روشن است (برای A/B: `BOGDY_SLOT_HOLD_INFLIGHT=0`).
+- **رفع پرش/ناپدید شدن درختان دوردست:** روی RDNA 2 شیدرهای LOD depth-reject پیش‌فرض فعال‌اند (`BOGDY_LOD_DEPTH_REJECT`؛ برگشت با `=0`).
+- **تم سایبرپانک و برند cyberpunk-rdna2:** صفحهٔ شروع، هدر F9/F10، عنوان پنجره و آیکون برنامه با نام و نشان cyberpunk-rdna2؛ پالت F9/لودینگ نئونی. رفتار شمارش شیدرها و اطلاعات F9 دست‌نخورده است.
+- **حفظ نصب، سیو، تنظیمات و کش:** مسیر داده‌ها، سیوها، تنظیمات، کش شیدر و نام فایل‌های موتور (`victory-amd.exe`) تغییر نکرده‌اند.
 
 ## نصب
 
 ### روش ۱: نصب در پوشهٔ جدید (پیشنهادی)
 
-1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core3.zip` را در یک پوشهٔ جدید استخراج کن.
+1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core4.zip` را در یک پوشهٔ جدید استخراج کن.
 2. `RUN-CYBERPUNK-RDNA2.cmd` یا `PLAY.cmd` را اجرا کن؛ برای انتخاب سریع پریست RT می‌توانی `PLAY-RT-SERIES-S.cmd`، `PLAY-RT-PS5.cmd` یا `PLAY-RT-PS5-PRO.cmd` را اجرا کنی.
 3. بازی و سیوها از مسیرهای قبلی `%LOCALAPPDATA%\VIctoryBogdy\data\7952987A\` خوانده می‌شوند و کش قبلی دست‌نخورده می‌ماند. اگر مسیر بازی را قبلاً در launcher ثبت کرده‌ای، همان استفاده می‌شود.
 
@@ -37,22 +41,26 @@
 
 | سوییچ | پیش‌فرض | کار |
 |---|---|---|
-| `BOGDY_SLOT_HOLD_INFLIGHT` | `on` روی AMD | نگه داشتن descriptor slotهای داینامیک تا پایان submissionهای در حال اجرا؛ `0` آن را خاموش می‌کند. |
-| `BOGDY_LOD_DEPTH_REJECT` | `on` روی RDNA 2 | استفاده از ۱۳ شیدر LOD depth-reject به‌جای discard برای درختان/پوشش گیاهی؛ `0` خاموش. |
+| `BOGDY_FSR_HUDLESS` | `on` روی AMD | کپی رنگ بدون HUD برای FSR FG (رفع ghosting HUD)؛ `0`/`off` خاموش. ردیف `fsr_hudless` در `settings.ini` هم همین را کنترل می‌کند. |
+| `BOGDY_UPSCALER_PAUSE_RESET` | `on` روی AMD | reset تاریخچهٔ FSR بعد از توقف بیش از ۱ ثانیه؛ `0`/`off` خاموش. |
+| `BOGDY_FG_POOL_TRIM` | `on` روی AMD | آزادسازی کپی‌های idle و رینگ HUDless (کاهش VRAM)؛ `0`/`off` خاموش. |
 | `BOGDY_FSR_INPUT_FIT` | `on` با FSR 4 | سازگار کردن ورودی‌های بزرگ‌تر از رندر با ابعاد رندر (رفع خرابی FSR 4.1.2)؛ `0` خاموش. |
 | `BOGDY_AMD_FSR_MASKS` | `off` با FSR 4 | نفرستادن ماسک‌های reactive/transparency به FSR 4؛ `on` رفتار قبلی. |
-| `BOGDY_RT_REFIT_EVERY` | پریست RT | فاصلهٔ refit ساختارهای متحرک (1 تا 8 فریم)؛ روی پریست‌های RX 6800 XT مقدار پریست را بازنویسی می‌کند. |
-| `BOGDY_RT_POSITIONS_MB` | پریست RT | اندازهٔ pool موقعیت مثلث‌ها به MiB (1 تا 4095)؛ `256` برای series-s، `512` برای ps5، `1024` برای ps5-pro. |
+| `BOGDY_FSR_VERSION` | `4` | نسخهٔ آپ‌اسکیل FSR؛ برای A/B سریع‌تر/نرم‌تر `3.1`. |
+| `BOGDY_FSR_FG_PROXY` | `0` در اسکریپت RX 6000 | `0` = pacer داخلی لایه (مسیر پایدار RX 6800 XT)؛ `1` = swap-chain AMD. |
+| `BOGDY_SLOT_HOLD_INFLIGHT` | `on` روی AMD | نگه داشتن descriptor slotهای داینامیک تا پایان submissionهای در حال اجرا؛ `0` خاموش. |
+| `BOGDY_LOD_DEPTH_REJECT` | `on` روی RDNA 2 | استفاده از ۱۳ شیدر LOD depth-reject به‌جای discard برای درختان؛ `0` خاموش. |
+| `BOGDY_RT_REFIT_EVERY` | پریست RT | فاصلهٔ refit ساختارهای متحرک (1 تا 8 فریم). |
+| `BOGDY_RT_POSITIONS_MB` | پریست RT | اندازهٔ pool موقعیت مثلث‌ها به MiB؛ `256`/`512`/`1024`. |
 | `BOGDY_RT_SERIAL_BUILDS` | روشن در پریست‌ها | ساخت BVH به‌صورت سری برای پایداری RX 6800 XT؛ `0` خاموش. |
-| `BOGDY_TITLE_DENOISERS` | پریست RT | `histories` در series-s (خاموشی تاریخچهٔ موقت)، `on` در ps5/ps5-pro، `0` خاموشی کامل، `reflections` فقط فیلترها. |
+| `BOGDY_TITLE_DENOISERS` | پریست RT | `histories` در series-s، `on` در ps5/ps5-pro، `0` خاموشی کامل، `reflections` فقط فیلترها. |
 | `BOGDY_SPLASH` | `on` | نمایش صفحهٔ شروع cyberpunk-rdna2؛ `0` آن را خاموش می‌کند (`start_picture = off` هم کار می‌کند). |
 | `BOGDY_PERF_OVERLAY` | خاموش | F9؛ `1`/`full` پنل کامل، `mini` پنل کوچک. |
 
 ## نکته‌ها
 
-- این بیلد هستهٔ پایدار، رفع لکه‌های شیشه/FSR 4، رفع پرش درختان، سه پریست RT برای RX 6800 XT، تم و برندینگ است. بهینه‌سازی‌های FSR Frame Generation، لانچر کامل و مرکز بنچمارک در مراحل بعدی نقشهٔ راه انجام می‌شوند.
-- **دربارهٔ اندازه‌گیری RT:** هیچ RX 6800 XT فیزیکی در محیط ساخت در دسترس نبود؛ بنابراین FPS و VRAM واقعی هنوز روی سخت‌افزار اندازه‌گیری نشده‌اند. اختلاف‌های قطعی تنظیمات (refit 4/2/1، pool 256/512/1024 MiB، کپ فریم 60/120/240، هدف VRAM 80/88/90٪ و ردیف‌های BVH/سایه) تست واحد دارند و جدول «برآورد» در `RT-PRESETS.md` شفاف برچسب‌گذاری شده است.
-- پریست‌های RT فقط با انتخاب صریح `series-s` / `ps5` / `ps5-pro` فعال می‌شوند؛ `ray_tracing = full` پیش‌فرض دقیقاً همان رفتار قبلی را دارد و هیچ‌کدام از پریست‌ها مسیر FSR/شیشه یا کش را تغییر نمی‌دهند.
-- FSR 4 Frame Generation روی RDNA 2 پشتیبانی نمی‌شود (این محدودیت خود AMD/FSR است)؛ در مراحل بعدی مسیر جایگزین بهینه می‌شود.
+- **دربارهٔ اندازه‌گیری:** هیچ RX 6800 XT فیزیکی/ویندوز واقعی در محیط ساخت در دسترس نبود؛ بنابراین FPS و VRAM واقعی هنوز روی سخت‌افزار اندازه‌گیری نشده‌اند. جدول‌های «برآورد» در `RT-PRESETS.md` و `FSR-FG-RDNA2.md` شفاف برچسب‌گذاری شده‌اند و محاسبات VRAM از ابعاد/فرمت تکسچرها به‌دست آمده‌اند. تست‌های واحد و بیلد ویندوزی CI اجرا می‌شوند.
+- پریست‌های RT فقط با انتخاب صریح `series-s` / `ps5` / `ps5-pro` فعال می‌شوند؛ `ray_tracing = full` دقیقاً همان رفتار قبلی را دارد.
+- Frame Generation روی RX 6800 XT از مسیر FSR 3.1 frame interpolation استفاده می‌کند، چون FSR 4 FG بومی فقط روی RX 9000 است؛ این مسیر در لاگ و `FSR-FG-RDNA2.md` مستند شده و `BOGDY_FSR_FG_PROXY=0` (pacer لایه) مسیر پایدار آن است.
 - لوگوی این بیلد بر اساس تصویر ارسالی کاربر به‌صورت گرافیک نئونی بازسازی شده است. اگر PNG اصلی را داخل پروژه بگذاری، همان را می‌توان جایگزین کرد.
-- خروجی بیلد روی GitHub Actions ویندوزی ساخته و تست‌های واحد آن اجرا می‌شوند؛ تست روی RX 6800 XT فیزیکی انجام نشده است. گزارش کامل در `TEST-REPORT.md` است.
+- گزارش کامل تست‌ها در `TEST-REPORT.md` است.

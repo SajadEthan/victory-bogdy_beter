@@ -1493,7 +1493,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "fsr_hudless",
         page: Page::Picture,
         label: "FSR FG without HUD",
-        about: "FSR frame generation is given the picture before the HUD, so the HUD does not ghost. AMD cards, test option.",
+        about: "FSR frame generation is given the picture before the HUD, so the HUD does not ghost. On by default on AMD (RX 6000/RDNA 2 and newer); off here turns it off.",
         target: Target::Switch(Switch::FsrHudless),
         choices: SWITCH,
         when: When::Start("the frame generator is set up with it once"),

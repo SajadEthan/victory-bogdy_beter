@@ -1,5 +1,24 @@
 # Rollback — cyberpunk-rdna2 Core
 
+## خاموش کردن سریع تغییرات Core 4 (FSR / Frame Generation)
+
+برای برگشت هر کدام از پیش‌فرض‌های FSR/FG فقط برای همان session:
+
+```cmd
+set BOGDY_FSR_HUDLESS=0
+set BOGDY_UPSCALER_PAUSE_RESET=0
+set BOGDY_FG_POOL_TRIM=0
+CALL PLAY.cmd
+```
+
+- `BOGDY_FSR_HUDLESS=0` کپچر بدون HUD را خاموش می‌کند (رفتار قبلی؛ ممکن است HUD در فریم‌های تولیدشده ghost شود). `fsr_hudless = off` در `settings.ini` هم همین کار را می‌کند.
+- `BOGDY_UPSCALER_PAUSE_RESET=0` reset تاریخچهٔ FSR بعد از توقف بیش از ۱ ثانیه را خاموش می‌کند.
+- `BOGDY_FG_POOL_TRIM=0` آزادسازی کپی‌های idle و رینگ HUDless را خاموش می‌کند (VRAM بیشتر نگه داشته می‌شود).
+- برای A/B مسیر Frame Generation روی RX 6800 XT: `BOGDY_FSR_FG_PROXY=1` مسیر swap-chain AMD را امتحان می‌کند (پیش‌فرض `0` یعنی pacer داخلی لایه)؛ `BOGDY_FSR_VERSION=3.1` هم آپ‌اسکیل را موقتاً روی FSR 3.1 می‌برد.
+- برای برگشت گاردهای Core 2: `BOGDY_FSR_INPUT_FIT=0` و `BOGDY_AMD_FSR_MASKS=on`.
+
+هیچ‌کدام از این متغیرها به سیو، `settings.ini`، مسیر نصب یا کش شیدر دست نمی‌زنند.
+
 ## خاموش کردن سریع تغییرات Core 3 (پریست‌های RT)
 
 پریست‌های RT فقط با انتخاب `series-s`، `ps5` یا `ps5-pro` در ردیف `ray_tracing` فعال می‌شوند. برای برگشت به رفتار Core 2 کافی است در `settings.ini` بنویسی:

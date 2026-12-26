@@ -99,6 +99,8 @@ mod fsr_exposure;
 mod fsr_masks;
 // V2.8 AMD: FSR inputs against the render size (FidelityFX-SDK #218).
 mod fsr_inputs;
+// cyberpunk-rdna2: RDNA 2 FSR/FG defaults, copy sizes and provider path.
+mod fsr_rdna2;
 // V2.7 AMD: the 30 s "FSR check" line and the frame generation pause at speed.
 mod fgpause;
 // V2.8 AMD: adaptive frame generation (`BOGDY_FG_ADAPT`).

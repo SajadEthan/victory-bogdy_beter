@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-1'
+$tag = 'cyberpunk-rdna2-core-2'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -71,7 +71,7 @@ call "%~dp0PLAY.cmd" %*
 exit /b %ERRORLEVEL%
 '@ | Set-Content -LiteralPath $brandCmd -Encoding ascii
 
-$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core.zip"
+$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core2.zip"
 $zip = Join-Path $Dist $zipName
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem

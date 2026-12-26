@@ -88,6 +88,12 @@ jobs:
           cargo test -p bogdy-gpu --lib descriptor::slothold
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-gpu --lib branding::
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-gpu --lib shader_replace::
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-gpu --lib fsr_inputs::
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-gpu --lib fsr_masks::
 
       - name: Build victory-amd.exe (amd profile, thin LTO for CI)
         shell: pwsh
@@ -128,7 +134,7 @@ jobs:
           if ($LASTEXITCODE -eq 0) { $exists = $true }
           if ($exists) {
             gh release upload $tag $zip dist\SHA256SUMS.txt --clobber
-            gh release edit $tag --title 'cyberpunk-rdna2 Core - RDNA 2 Stability Build (3.1.1)' --notes-file $notes
+            gh release edit $tag --title 'cyberpunk-rdna2 Core 2 - Glass & Tree Fixes (3.1.1)' --notes-file $notes
           } else {
-            gh release create $tag $zip dist\SHA256SUMS.txt --title 'cyberpunk-rdna2 Core - RDNA 2 Stability Build (3.1.1)' --notes-file $notes --prerelease
+            gh release create $tag $zip dist\SHA256SUMS.txt --title 'cyberpunk-rdna2 Core 2 - Glass & Tree Fixes (3.1.1)' --notes-file $notes --prerelease
           }

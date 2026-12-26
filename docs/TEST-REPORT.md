@@ -1,16 +1,35 @@
-# Test Report — cyberpunk-rdna2 Core (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 2 (3.1.1)
 
 ## Scope
 
-This milestone covers only:
+This cumulative build covers:
 
 - building the RDNA 2 stable core from the official 3.1.1 source;
 - fixing the reported character-switch GPU device-removed hang through the descriptor-slot lifetime path;
 - replacing the Victory/Bogdy start-picture branding with cyberpunk-rdna2;
 - applying the cyberpunk palette to the F9 performance panel and shared overlay palette;
+- Core 2: fixing the FSR 4.1.2 oversized-input/mask paths linked to black/corrupt transparent glass, and making the RDNA 2 LOD depth-reject tree shaders the default to remove tree LOD pop;
 - packaging an installable Windows x64 (x86-64-v3) build with rollback instructions.
 
-RT preset tuning, glass/tree fixes, FSR/Frame Generation work, the launcher and the benchmark/update center remain on the roadmap.
+RT preset tuning, FSR Frame Generation optimization, the launcher and the benchmark/update center remain on the roadmap.
+
+## Core 2: Glass and tree changes
+
+### Likely causes found in source
+
+- `crates/bogdy-gpu/src/fsr_inputs.rs` documents FidelityFX-SDK #218: FSR 4.1.2 draws a corrupt picture when colour, depth or motion-vector inputs are larger than `renderSize`, showing as incorrect/black spots on transparent and lit surfaces. The engine had `BOGDY_FSR_INPUT_FIT` off by default; on RDNA 2 the corrupted picture was therefore reachable.
+- `crates/bogdy-gpu/src/fsr_masks.rs` documents that FSR 4 needs neither the reactive mask nor the transparency/composition mask, while the layer still passed the title's masks by default, which can feed glass artifacts.
+- `crates/bogdy-gpu/src/shader_replace.rs` has the 13 `lod-depth` crossfade shaders (PR #403 / #303) that replace the tree/foliage LOD dither `discard` with a depth reject. They were opt-in on RDNA 2; upstream issue #490 names `271a87c54ac648a5` (trees/log piles) and records the visible tree LOD pop with the original programs.
+
+### Code changes
+
+- `crates/bogdy-gpu/src/fsr_inputs.rs`: `BOGDY_FSR_INPUT_FIT` is now on by default with FSR 4 (on any card); `0`/`off`/`false`/`no` disables it.
+- `crates/bogdy-gpu/src/fsr_masks.rs`: with FSR 4 and no explicit `BOGDY_AMD_FSR_MASKS` value, neither mask is passed; FSR 3.1 and explicit `on`/`off`/mask variants behave as before.
+- `crates/bogdy-gpu/src/shader_replace.rs`: `wanted_added_set` now receives AMD/RDNA3 state. `BOGDY_LOD_DEPTH_REJECT` defaults to `lod-depth` on RDNA 2 AMD when unset; explicit `0` disables it; RDNA 3 keeps `lod-whole` default and accepts explicit `1` for `lod-depth`.
+
+### Limit
+
+The glass fix is based on the engine's own documented FSR 4.1.2 corruption and mask paths; no physical RX 6800 XT run was available to photograph the cups/glasses before and after. Tree LOD is validated by the shader selection tests and upstream reports; visual validation on hardware is still required. Both defaults have an environment switch for A/B testing.
 
 ## Root-cause investigation (reported RDNA 2 crash)
 
@@ -55,7 +74,7 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 
 ### Automated (GitHub Actions, windows-latest)
 
-- Runs `cargo test -p bogdy-gpu --lib` for the changed modules: all `overlay::` tests (theme, scene, card, perf, splash/art), `descriptor::slothold` and `branding::`.
+- Runs `cargo test -p bogdy-gpu --lib` for the changed modules: all `overlay::` tests (theme, scene, card, perf, splash/art), `descriptor::slothold`, `branding::`, `shader_replace::`, `fsr_inputs::` and `fsr_masks::`.
 - The upstream `cargo test -p bogdy-gpu --lib` includes an existing `cardmem` test that assumes the AMD 88% target; on a non-AMD GitHub runner it fails without touching the changed code, so the CI step targets the modules changed here and records the full-suite result separately.
 - Builds `victory-amd.exe` with the repository's `scripts/BUILD_AMD.ps1` (amd profile, x86-64-v3). CI sets `CARGO_PROFILE_AMD_LTO=thin` and `CARGO_PROFILE_AMD_CODEGEN_UNITS=16` so the build fits the hosted runner; local release builds keep the upstream fat-LTO profile by running the script without those variables.
 - Packages the official 3.1.1 runtime files with the new engine binary and shaders.
@@ -69,9 +88,10 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 - No physical RX 6800 XT / Windows desktop is available in this environment. Actual frame rate, VRAM behaviour, the Lucia transition, and visual inspection of F9/splash were not run on hardware.
 - No test on 8 GB cards or RX 7000.
 - The supplied logo was recreated as procedural art; the exact bitmap was not a project file at build time.
-- Frame Generation, FSR 4 and RT preset optimization are intentionally out of scope for this milestone.
+- Frame Generation and RT preset optimization are intentionally out of scope for this build.
+- Glass black spots and tree popping were not reproduced on a physical RX 6800 XT in this environment.
 
-## Files modified in upstream source
+## Files modified in upstream source (cumulative)
 
 - `crates/bogdy-gpu/src/descriptor/slothold.rs`
 - `crates/bogdy-gpu/src/branding.rs`
@@ -81,5 +101,8 @@ This addresses the descriptor-lifetime bug shown in the DRED report. It is not a
 - `crates/bogdy-gpu/src/overlay/scene.rs`
 - `crates/bogdy-gpu/src/overlay/card.rs`
 - `crates/bogdy-gpu/src/overlay/perf.rs`
+- `crates/bogdy-gpu/src/shader_replace.rs`
+- `crates/bogdy-gpu/src/fsr_inputs.rs`
+- `crates/bogdy-gpu/src/fsr_masks.rs`
 
 Generated at build time: the five `crates/bogdy-gpu/assets/` branding files listed above.

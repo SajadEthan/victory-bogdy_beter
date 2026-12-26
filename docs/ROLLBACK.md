@@ -15,6 +15,19 @@
 
 برای برگشت، بکاپ‌ها را سر جای خودشان برگردان. به کش شیدر دست نزن؛ مسیر `%LOCALAPPDATA%\VIctoryBogdy\bogdy-cache` یا مسیر ثبت‌شده در `launcher-cache-dir.txt` تغییر نکرده است.
 
+## خاموش کردن سریع تغییرات Core 2
+
+برای برگشت هر کدام از پیش‌فرض‌های شیشه/درخت فقط برای همان session:
+
+```cmd
+set BOGDY_FSR_INPUT_FIT=0
+set BOGDY_AMD_FSR_MASKS=on
+set BOGDY_LOD_DEPTH_REJECT=0
+CALL PLAY.cmd
+```
+
+`BOGDY_FSR_INPUT_FIT=0` گارد ورودی FSR 4 را خاموش می‌کند، `BOGDY_AMD_FSR_MASKS=on` ماسک‌های قبلی را برمی‌گرداند و `BOGDY_LOD_DEPTH_REJECT=0` شیدرهای LOD قبلی را انتخاب می‌کند. هیچ‌کدام کش را پاک یا مسیرها را عوض نمی‌کنند.
+
 ## خاموش کردن سریع تغییر کرش (بدون برگشت فایل‌ها)
 
 اگر می‌خواهی رفتار قبلی descriptor slotها را تست کنی، یک متغیر محیطی موقت بگذار:

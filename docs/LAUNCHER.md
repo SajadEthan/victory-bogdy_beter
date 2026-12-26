@@ -1,6 +1,6 @@
-# لانچر cyberpunk-rdna2 و تم منوی F10 — Core 5
+# لانچر cyberpunk-rdna2 و تم منوی F10 — Core 6
 
-این سند لانچر دسکتاپ ویندوزی `cyberpunk-rdna2` و تم کامل و پیش‌فرض `cyberpunk-rdna2` برای منوی F10 (Bogdy Menu) را توضیح می‌دهد. تمام مسیرهای نصب، سیوها، `settings.ini`، کش شیدر و شناسه‌های فنی `BOGDY_*` و نام فایل‌های موتور دست‌نخورده می‌مانند.
+این سند لانچر دسکتاپ ویندوزی `cyberpunk-rdna2`، تب‌های بنچمارک/بازیابی/به‌روزرسانی و تم کامل و پیش‌فرض `cyberpunk-rdna2` برای منوی F10 (Bogdy Menu) را توضیح می‌دهد. تمام مسیرهای نصب، سیوها، `settings.ini`، کش شیدر و شناسه‌های فنی `BOGDY_*` و نام فایل‌های موتور دست‌نخورده می‌مانند.
 
 ## فایل‌های بسته
 
@@ -18,6 +18,7 @@
 - **زبان:** دکمه‌های `EN` و `FA` در بالای پنجره؛ کل رابط (برچسب‌ها، توضیح‌ها، وضعیت‌ها و پیام‌ها) فارسی یا انگلیسی می‌شود و انتخاب در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\config.json` ذخیره می‌شود. چیدمان فارسی راست‌به‌چپ است.
 - **تشخیص پوشهٔ بازی:** لانچر ابتدا `config.json` خودش، `VICTORY_GAME_DIR`، `game-folder.txt` کنار بسته، `launcher\config.json` رسمی و مسیرهای رایج (درایوها، `Games`، Epic، Steam) را بررسی می‌کند و اولین پوشه‌ای را که `game_scarlett_master.exe` دارد انتخاب می‌کند. با دکمهٔ **تشخیص** دوباره جست‌وجو می‌شود و با **انتخاب پوشه** می‌توانی دستی انتخاب کنی. مسیر انتخاب‌شده فقط در `config.json` خود لانچر ذخیره می‌شود و به `game-folder.txt` یا مسیرهای موجود دست نمی‌زند.
 - **فایل تنظیمات:** مسیر `%LOCALAPPDATA%\VIctoryBogdy\data\7952987A\settings.ini` (یا اولین `settings.ini` موجود در `data`) خوانده و ویرایش می‌شود. تمام کامنت‌ها، بخش‌ها و ردیف‌های دیگر حفظ می‌شوند؛ فقط ردیف‌های انتخاب‌شده تغییر می‌کنند و قبل از هر نوشتن یک بکاپ در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\backups\` ساخته می‌شود.
+- **تب‌ها:** نوار بالای پنجره چهار بخش دارد: **Controls** (کنترل‌های Core 5)، **Benchmark** (بنچمارک کوتاه، پیشنهاد پریست، ذخیره/مقایسهٔ نتیجه‌ها)، **Recovery** (بکاپ/بازگردانی کامل، تشخیص کرش DXGI/DRED و گزارش خودکار، نسخهٔ سالم و رول‌بک یک‌کلیکی) و **Updates** (بررسی/دانلود از GitHub Releases با بررسی SHA-256). شرح کامل در [BENCHMARK-RECOVERY-UPDATES.md](BENCHMARK-RECOVERY-UPDATES.md) آمده است.
 
 ## پریست‌های RX 6800 XT
 
@@ -57,17 +58,17 @@
 - **شیشه‌ای و نئون:** پنل‌ها و کادر توضیحات با شفافیت و بلور تیره (`panel_top/panel_bottom`, `desc_color`, `menu_color`, `backdrop_color`)، حاشیه و glow نئونی دور منو، ردیف انتخاب‌شده با پلاک شیشه‌ای نئونی (`selection_image = cyberpunk-rdna2\select.png`)، سوییچ/اسلایدر/لیست/نشان‌ها/اسکرول‌بار/نوتیفیکیشن/جعبهٔ جست‌وجو با همان پالت.
 - **لوگو و بنر:** `logo_image = cyberpunk-rdna2\logo.png` (نشان V نئونی با نخل و خط آسمان شهر و نوشتهٔ `CYBERPUNK-RDNA2`) و `banner_image = cyberpunk-rdna2\banner.jpg` (شهر نئونی با خورشید و نخل). `show_site = 0` تا برند قدیمی در بنر نباشد؛ `show_version = 1`.
 - **انیمیشن:** باران نئونی روی صفحه (`particles = rain`, `particle_area = screen`, `particle_count = 56`, `animation_fps = 30`)، انیمیشن نرم انتخاب (`selection_speed = 0.12`)، fade باز شدن (`open_fade = 0.16`) و پشتیبانی GIF. اگر در F10 گزینهٔ Theme Animations خاموش باشد، Bogdy Menu انیمیشن‌ها را خودش خاموش می‌کند.
-- **پیش‌فرض بودن:** بستهٔ Core 5 در `mods\BogdyMenu\settings.ini` مقدار `theme_file=cyberpunk-rdna2.ini` را تنظیم می‌کند (اگر فایل نبود آن را با همین ردیف می‌سازد؛ اگر تم قبلی `bogdy_neon_rosa.ini` یا `victory_deluxe.ini` یا خالی بود آن را تغییر می‌دهد) و از فایل قبلی بکاپ `settings.ini.bak-cyberpunk-rdna2` می‌گیرد. اگر بازیکن قبلاً تم دیگری انتخاب کرده باشد (`midnight_gold.ini` و...)، همان حفظ می‌شود. تم از داخل F10 → Settings → Appearance → Theme هم قابل انتخاب است. تم‌های دیگر مانند `victory_deluxe.ini` و `bogdy_neon_rosa.ini` دست‌نخورده می‌مانند.
+- **پیش‌فرض بودن:** بستهٔ Core 6 در `mods\BogdyMenu\settings.ini` مقدار `theme_file=cyberpunk-rdna2.ini` را تنظیم می‌کند (اگر فایل نبود آن را با همین ردیف می‌سازد؛ اگر تم قبلی `bogdy_neon_rosa.ini` یا `victory_deluxe.ini` یا خالی بود آن را تغییر می‌دهد) و از فایل قبلی بکاپ `settings.ini.bak-cyberpunk-rdna2` می‌گیرد. اگر بازیکن قبلاً تم دیگری انتخاب کرده باشد (`midnight_gold.ini` و...)، همان حفظ می‌شود. تم از داخل F10 → Settings → Appearance → Theme هم قابل انتخاب است. تم‌های دیگر مانند `victory_deluxe.ini` و `bogdy_neon_rosa.ini` دست‌نخورده می‌مانند.
 
 ## حفظ مسیرها، سیوها، کش و لایسنس
 
-- لانچر فقط می‌خواند/می‌نویسد: `settings.ini` بازی (با بکاپ)، `config.json` خودش، بکاپ‌ها و لاگ‌های خودش در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\`، و در صورت نیاز `theme_file` در `mods\BogdyMenu\settings.ini` (فقط اگر تم انتخابی هنوز پیش‌فرض قدیمی باشد، با بکاپ).
-- مسیر نصب، پوشهٔ سیو، کش شیدر (`%LOCALAPPDATA%\VIctoryBogdy\bogdy-cache` یا مسیر ثبت‌شده)، `DataDirectory` و `CacheDirectory` تغییر نمی‌کنند و هیچ‌جا پاک نمی‌شود.
+- لانچر فقط می‌خواند/می‌نویسد: `settings.ini` بازی (با بکاپ)، `config.json` خودش، بکاپ‌ها/گزارش‌ها/بنچمارک‌ها/نسخهٔ سالم/دانلودهای خودش در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\` (پوشه‌های `benchmarks`، `recovery`، `healthy`، `updates` در Core 6 اضافه شده‌اند)، و در صورت نیاز `theme_file` در `mods\BogdyMenu\settings.ini` (فقط اگر تم انتخابی هنوز پیش‌فرض قدیمی باشد، با بکاپ). بکاپ کامل/بازگردانی پوشه‌های `data` و کش و همچنین رول‌بک فایل‌های نسخه فقط با دکمه‌های صریح تب Recovery انجام می‌شوند و نسخهٔ قبلی را کنار می‌گذارند.
+- مسیر نصب، پوشهٔ سیو، کش شیدر (`%LOCALAPPDATA%\VIctoryBogdy\bogdy-cache` یا مسیر ثبت‌شده)، `DataDirectory` و `CacheDirectory` در کارهای معمول لانچر تغییر نمی‌کنند و هیچ‌جا پاک نمی‌شوند؛ فقط در بازگردانی/رول‌بک انتخابی کاربر نسخهٔ فعلی به‌صورت پوشه/کپی `.before-restore-*` یا `pre-rollback-*` نگه داشته می‌شود.
 - شناسه‌های فنی `BOGDY_*`، نام `victory-amd.exe`، `game_scarlett_master.exe`، اسکریپت‌های `scripts\*` و لایسنس‌های موتور/افکت‌ها تغییر نکرده‌اند.
 - اگر خطایی در اجرای لانچر رخ دهد، در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log` و پنجرهٔ خطا ثبت می‌شود؛ نسخهٔ `.cmd` هم به‌عنوان جایگزین در بسته است.
 
 ## تست و محدودیت
 
-- تست خودکار `-SelfTest` در CI روی Windows PowerShell 5.1 اجرا می‌شود: تطابق کامل کلیدهای فارسی/انگلیسی، وجود تم و تصاویر، خواندن/نوشتن/بکاپ/بازگردانی `settings.ini` با حفظ کامنت‌ها، اعتبار پریست‌ها و تنظیم پیش‌فرض تم بدون بازنویسی تم انتخابی کاربر.
-- بیلد CI اسکریپت را با `csc.exe` (.NET Framework 4.x) به `cyberpunk-rdna2-launcher.exe` با آیکون و اطلاعات محصول کامپایل می‌کند و در بستهٔ ZIP قرار می‌دهد.
-- چون RX 6800 XT/ویندوز واقعی در محیط ساخت در دسترس نیست، ظاهر نهایی پنجره، انیمیشن‌ها و نمایش تم F10 روی سخت‌افزار واقعی تست بصری نشده‌اند؛ ساختار WPF، XAML و منطق با SelfTest و بیلد ویندوزی اعتبارسنجی می‌شوند.
+- تست خودکار `-SelfTest` در CI روی Windows PowerShell 5.1 اجرا می‌شود: تطابق کامل کلیدهای فارسی/انگلیسی، وجود تم و تصاویر، خواندن/نوشتن/بکاپ/بازگردانی `settings.ini` با حفظ کامنت‌ها، اعتبار پریست‌ها و تنظیم پیش‌فرض تم بدون بازنویسی تم انتخابی کاربر؛ در Core 6 علاوه بر این: آمار بنچمارک از CSV فریم ساختگی (میانگین، ۱٪ لاو، سهم FG، فیلتر دنیای بازی، پنجرهٔ مدت)، آستانه‌های پیشنهاد پریست، ذخیره/خواندن نتیجه‌ها، مقایسهٔ تگ انتشار و `release-info.json`، تشخیص کرش/DRED و ساخت گزارش txt/json، ساخت و بازگردانی ZIP بکاپ کامل با حفظ تنظیمات و کش، و ساخت نسخهٔ سالم/رول‌بک با حفظ فایل‌های نامرتبط.
+- بیلد CI اسکریپت را با `csc.exe` (.NET Framework 4.x) به `cyberpunk-rdna2-launcher.exe` با آیکون و اطلاعات محصول کامپایل می‌کند و در بستهٔ ZIP قرار می‌دهد؛ `release-info.json` و آرشیو سورس موتور هم در انتشار Core 6 قرار می‌گیرند.
+- چون RX 6800 XT/ویندوز واقعی در محیط ساخت در دسترس نیست، ظاهر نهایی پنجره، تب‌های جدید، انیمیشن‌ها، نمایش تم F10، اجرای واقعی بنچمارک و مقادیر سنسورها، و دانلود واقعی از GitHub Releases روی سخت‌افزار واقعی تست نشده‌اند؛ ساختار WPF/XAML، منطق با SelfTest و بیلد ویندوزی اعتبارسنجی می‌شوند.

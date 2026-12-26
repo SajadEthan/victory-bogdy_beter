@@ -7,7 +7,10 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-5'
+$tag = 'cyberpunk-rdna2-core-6'
+$coreLabel = 'Core 6'
+$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core6.zip'
+$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core6.zip'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null
@@ -63,6 +66,7 @@ Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destinatio
 Copy-Item -LiteralPath (Join-Path $docs 'RT-PRESETS.md') -Destination (Join-Path $package 'RT-PRESETS.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'FSR-FG-RDNA2.md') -Destination (Join-Path $package 'FSR-FG-RDNA2.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'LAUNCHER.md') -Destination (Join-Path $package 'LAUNCHER.md') -Force
+Copy-Item -LiteralPath (Join-Path $docs 'BENCHMARK-RECOVERY-UPDATES.md') -Destination (Join-Path $package 'BENCHMARK-RECOVERY-UPDATES.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'ROLLBACK.md') -Destination (Join-Path $package 'ROLLBACK.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'TEST-REPORT.md') -Destination (Join-Path $package 'TEST-REPORT.md') -Force
 
@@ -173,18 +177,38 @@ exit /b %ERRORLEVEL%
 "@ | Set-Content -LiteralPath $rtCmd -Encoding ascii
 }
 
-$zipName = "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core5.zip"
 $zip = Join-Path $Dist $zipName
 if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+$buildInfo = Get-Content -LiteralPath (Join-Path $package 'build-info.json') -Raw | ConvertFrom-Json
+$buildCommit = [string]$buildInfo.commit
+$releaseInfo = [ordered]@{
+    tag = $tag; version = $coreLabel; brand = 'cyberpunk-rdna2'; engine = '3.1.1';
+    package = $zipName; source_archive = $sourceZipName; commit = $buildCommit;
+    built = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+}
+[IO.File]::WriteAllText((Join-Path $package 'release-info.json'), ($releaseInfo | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [IO.Compression.ZipFile]::CreateFromDirectory($package, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
 
+$sourceZip = Join-Path $Dist $sourceZipName
+if (Test-Path -LiteralPath $sourceZip) { Remove-Item -LiteralPath $sourceZip -Force }
+$sourceZipGit = $sourceZip -replace '\\', '/'
+git -C $Upstream archive --format=zip ("--output=" + $sourceZipGit) HEAD
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $sourceZip -PathType Leaf)) { throw 'Failed to create the source archive from upstream.' }
+
 function Get-Sha256([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
 $zipSha = Get-Sha256 $zip
+$sourceSha = Get-Sha256 $sourceZip
 $exeSha = Get-Sha256 (Join-Path $package 'victory-amd.exe')
-"$zipSha  $zipName`n$exeSha  victory-amd.exe" | Set-Content -LiteralPath (Join-Path $Dist 'SHA256SUMS.txt') -Encoding ascii
-$meta = [ordered]@{ tag = $tag; zip = $zipName; zip_sha256 = $zipSha; exe_sha256 = $exeSha; commit = (Get-Content -LiteralPath (Join-Path $artifact.FullName 'build-info.json') -Raw | ConvertFrom-Json).commit }
-$meta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Dist 'release-meta.json') -Encoding utf8
+"$zipSha  $zipName`n$sourceSha  $sourceZipName`n$exeSha  victory-amd.exe" | Set-Content -LiteralPath (Join-Path $Dist 'SHA256SUMS.txt') -Encoding ascii
+$meta = [ordered]@{
+    tag = $tag; version = $coreLabel; zip = $zipName; zip_sha256 = $zipSha;
+    source_zip = $sourceZipName; source_zip_sha256 = $sourceSha;
+    exe_sha256 = $exeSha; commit = $buildCommit
+}
+[IO.File]::WriteAllText((Join-Path $Dist 'release-meta.json'), ($meta | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 Write-Output "ZIP=$zip"
 Write-Output "SHA256=$zipSha"
+Write-Output "SOURCE_ZIP=$sourceZip"
+Write-Output "SOURCE_SHA256=$sourceSha"
 Write-Output "EXE_SHA256=$exeSha"

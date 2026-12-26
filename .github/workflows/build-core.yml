@@ -24,6 +24,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: cyberpunk-rdna2-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: windows-latest
@@ -158,13 +162,15 @@ jobs:
           $meta = Get-Content -LiteralPath dist\release-meta.json -Raw | ConvertFrom-Json
           $tag = $meta.tag
           $zip = Join-Path dist $meta.zip
+          $sourceZip = Join-Path dist $meta.source_zip
           $notes = 'docs\RELEASE-NOTES.md'
+          $title = 'cyberpunk-rdna2 Core 6 - Benchmark, Recovery & Update Center (3.1.1)'
           $exists = $false
           gh release view $tag --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { $exists = $true }
           if ($exists) {
-            gh release upload $tag $zip dist\SHA256SUMS.txt --clobber
-            gh release edit $tag --title 'cyberpunk-rdna2 Core 5 - Cyberpunk Launcher & F10 Theme (3.1.1)' --notes-file $notes
+            gh release upload $tag $zip $sourceZip dist\SHA256SUMS.txt --clobber
+            gh release edit $tag --title $title --notes-file $notes
           } else {
-            gh release create $tag $zip dist\SHA256SUMS.txt --title 'cyberpunk-rdna2 Core 5 - Cyberpunk Launcher & F10 Theme (3.1.1)' --notes-file $notes --prerelease
+            gh release create $tag $zip $sourceZip dist\SHA256SUMS.txt --title $title --notes-file $notes --prerelease
           }

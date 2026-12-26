@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 5'
+$script:VersionLabel = 'Core 6'
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
 $script:Strings = @{}
@@ -457,6 +457,667 @@ function Format-Choice([string]$Value) {
     return $Value
 }
 
+function Ensure-ZipTypes {
+    try { Add-Type -AssemblyName System.IO.Compression -ErrorAction Stop } catch { }
+    try { Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop } catch { }
+}
+
+function Get-BenchmarkDir([string]$StateDir) {
+    return (Join-Path $StateDir 'benchmarks')
+}
+
+function Read-FrameCsv([string]$Path) {
+    $rows = New-Object System.Collections.Generic.List[object]
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $rows.ToArray() }
+    $text = ''
+    try {
+        $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try {
+            $reader = New-Object System.IO.StreamReader($fs, [Text.Encoding]::UTF8)
+            $text = $reader.ReadToEnd()
+            $reader.Dispose()
+        } finally { $fs.Dispose() }
+    } catch { return $rows.ToArray() }
+    $lines = $text -split "`n"
+    if ($lines.Count -lt 2) { return $rows.ToArray() }
+    $inv = [Globalization.CultureInfo]::InvariantCulture
+    $headerLine = $lines[0]
+    if ($headerLine.Length -gt 0 -and $headerLine[0] -eq [char]0xFEFF) { $headerLine = $headerLine.Substring(1) }
+    $header = $headerLine.Trim() -split ','
+    $iT = [Array]::IndexOf($header, 't_us')
+    $iMs = [Array]::IndexOf($header, 'frame_ms')
+    $iFg = [Array]::IndexOf($header, 'fg')
+    $iWorld = [Array]::IndexOf($header, 'in_world')
+    if ($iT -lt 0 -or $iMs -lt 0) { return $rows.ToArray() }
+    for ($n = 1; $n -lt $lines.Count; $n++) {
+        $line = $lines[$n].Trim()
+        if (-not $line) { continue }
+        $cols = $line -split ','
+        if ($cols.Count -le [Math]::Max($iMs, $iT)) { continue }
+        $t = 0.0; $ms = 0.0
+        if (-not [double]::TryParse($cols[$iT], [Globalization.NumberStyles]::Float, $inv, [ref]$t)) { continue }
+        if (-not [double]::TryParse($cols[$iMs], [Globalization.NumberStyles]::Float, $inv, [ref]$ms)) { continue }
+        $world = $true
+        if ($iWorld -ge 0 -and $cols.Count -gt $iWorld) {
+            $wv = $cols[$iWorld].Trim().ToLowerInvariant()
+            $world = ($wv -eq '1' -or $wv -eq 'true')
+        }
+        $fg = $false
+        if ($iFg -ge 0 -and $cols.Count -gt $iFg) {
+            $fv = $cols[$iFg].Trim().ToLowerInvariant()
+            $fg = ($fv -eq '1' -or $fv -eq 'true')
+        }
+        $rows.Add([pscustomobject]@{ TUs = $t; FrameMs = $ms; InWorld = $world; Fg = $fg })
+    }
+    return $rows.ToArray()
+}
+
+function Get-CsvBenchmarkStats([string]$Path, [double]$DurationSeconds = 0, [bool]$RequireWorld = $true) {
+    $rows = @(Read-FrameCsv $Path)
+    if ($rows.Count -eq 0) { return $null }
+    $worldRows = @($rows | Where-Object { $_.InWorld })
+    if ($RequireWorld -and $worldRows.Count -eq 0) { return $null }
+    $pool = if ($RequireWorld) { $worldRows } else { $rows }
+    if ($pool.Count -lt 2) { return $null }
+    $startUs = [double]$pool[0].TUs
+    $endUs = if ($DurationSeconds -gt 0) { $startUs + ($DurationSeconds * 1000000.0) } else { [double]::MaxValue }
+    $frameList = New-Object System.Collections.Generic.List[double]
+    $fgCount = 0
+    foreach ($r in $pool) {
+        if ([double]$r.TUs -ge $startUs -and [double]$r.TUs -le $endUs -and [double]$r.FrameMs -gt 0) {
+            $frameList.Add([double]$r.FrameMs)
+            if ($r.Fg) { $fgCount++ }
+        }
+    }
+    if ($frameList.Count -lt 2) { return $null }
+    $frames = $frameList.ToArray()
+    $sorted = [double[]]($frames.Clone())
+    [Array]::Sort($sorted)
+    $sum = 0.0
+    foreach ($ms in $frames) { $sum += $ms }
+    $avgFps = 1000.0 * $frames.Count / $sum
+    $minFps = 1000.0 / $sorted[$sorted.Count - 1]
+    $n1 = [Math]::Max(1, [int][Math]::Floor($sorted.Count * 0.01))
+    $sum1 = 0.0
+    for ($i = $sorted.Count - $n1; $i -lt $sorted.Count; $i++) { $sum1 += $sorted[$i] }
+    $low1 = 1000.0 / ($sum1 / $n1)
+    $n01 = [Math]::Max(1, [int][Math]::Floor($sorted.Count * 0.001))
+    $sum01 = 0.0
+    for ($i = $sorted.Count - $n01; $i -lt $sorted.Count; $i++) { $sum01 += $sorted[$i] }
+    $low01 = 1000.0 / ($sum01 / $n01)
+    $p99Index = [Math]::Min($sorted.Count - 1, [Math]::Max(0, [int][Math]::Ceiling(0.99 * $sorted.Count) - 1))
+    $p99 = $sorted[$p99Index]
+    return [pscustomobject]@{
+        Frames = $frames.Count
+        AvgFps = [Math]::Round($avgFps, 2)
+        Low1Fps = [Math]::Round($low1, 2)
+        Low01Fps = [Math]::Round($low01, 2)
+        MinFps = [Math]::Round($minFps, 2)
+        P99Ms = [Math]::Round($p99, 3)
+        MaxFrameMs = [Math]::Round($sorted[-1], 3)
+        Seconds = [Math]::Round($sum / 1000.0, 2)
+        FgShare = [Math]::Round($fgCount / $frames.Count, 3)
+    }
+}
+
+function Get-PresetRecommendation($Stats, [double]$VramPeakMB = 0, [double]$TempPeakC = 0, [double]$GpuMemoryMB = 0) {
+    if (-not $Stats) { return @{ Preset = 'ps5'; ReasonKey = 'bench_reason_no_data' } }
+    $avg = [double]$Stats.AvgFps
+    $low = [double]$Stats.Low1Fps
+    $vramRatio = 0.0
+    if ($GpuMemoryMB -gt 0 -and $VramPeakMB -gt 0) { $vramRatio = $VramPeakMB / $GpuMemoryMB }
+    if ($avg -lt 55 -or $low -lt 40 -or $TempPeakC -ge 84 -or $vramRatio -ge 0.90) {
+        return @{ Preset = 'series-s'; ReasonKey = 'bench_reason_series_s' }
+    }
+    if ($avg -ge 85 -and $low -ge 60 -and ($TempPeakC -le 0 -or $TempPeakC -lt 80) -and ($vramRatio -eq 0 -or $vramRatio -lt 0.85)) {
+        return @{ Preset = 'ps5-pro'; ReasonKey = 'bench_reason_ps5_pro' }
+    }
+    return @{ Preset = 'ps5'; ReasonKey = 'bench_reason_ps5' }
+}
+
+function Load-BenchResults([string]$StateDir) {
+    $file = Join-Path (Get-BenchmarkDir $StateDir) 'results.json'
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return @() }
+    try {
+        $doc = [IO.File]::ReadAllText($file, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        if ($doc.PSObject.Properties.Name -contains 'results') { return @($doc.results) }
+    } catch { }
+    return @()
+}
+
+function Save-BenchResults([string]$StateDir, [object[]]$Results) {
+    $dir = Get-BenchmarkDir $StateDir
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $file = Join-Path $dir 'results.json'
+    $doc = [ordered]@{ schema = 1; results = @($Results) }
+    [IO.File]::WriteAllText($file, ($doc | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+}
+
+function Get-GpuInfo {
+    $gpu = $null
+    try {
+        $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match 'Radeon|AMD' } | Select-Object -First 1
+        if (-not $gpu) { $gpu = Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    } catch { }
+    $memoryMB = 0
+    try {
+        $class = 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'
+        $largest = 0L
+        foreach ($key in (Get-ChildItem -LiteralPath $class -ErrorAction SilentlyContinue)) {
+            $value = $null
+            try { $value = Get-ItemPropertyValue -LiteralPath $key.PSPath -Name 'HardwareInformation.qwMemorySize' -ErrorAction Stop } catch { continue }
+            if ($value -is [byte[]]) { $value = [BitConverter]::ToInt64($value, 0) }
+            if ($value -and [int64]$value -gt $largest) { $largest = [int64]$value }
+        }
+        $memoryMB = [int]([int64]($largest / 1MB))
+    } catch { }
+    if ($memoryMB -le 0 -and $gpu -and $gpu.AdapterRAM) { $memoryMB = [int]([double]$gpu.AdapterRAM / 1MB) }
+    $name = 'Unknown GPU'
+    $driver = ''
+    if ($gpu) { $name = [string]$gpu.Name; $driver = [string]$gpu.DriverVersion }
+    return @{ Name = $name; Driver = $driver; MemoryMB = $memoryMB }
+}
+
+function Get-SensorSample {
+    $sample = @{ VramMB = $null; VramSource = 'N/A'; TempC = $null; TempSource = 'N/A'; PowerW = $null; PowerSource = 'N/A' }
+    try {
+        $counter = Get-Counter '\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue
+        $vals = @($counter.CounterSamples | ForEach-Object { [double]$_.CookedValue })
+        if ($vals.Count -gt 0) {
+            $sample.VramMB = [Math]::Round((($vals | Measure-Object -Maximum).Maximum) / 1MB, 1)
+            $sample.VramSource = 'Windows GPU Adapter Memory'
+        }
+    } catch { }
+    try {
+        $sensors = @(Get-CimInstance -Namespace 'root/LibreHardwareMonitor' -ClassName Sensor -ErrorAction SilentlyContinue)
+        if ($sensors.Count -gt 0) {
+            $temps = @($sensors | Where-Object { $_.SensorType -eq 'Temperature' -and $_.Name -match 'GPU|Core' } | ForEach-Object { [double]$_.Value } | Where-Object { $_ -gt 0 })
+            if ($temps.Count -gt 0) {
+                $sample.TempC = [Math]::Round((($temps | Measure-Object -Maximum).Maximum), 1)
+                $sample.TempSource = 'LibreHardwareMonitor'
+            }
+            $powers = @($sensors | Where-Object { $_.SensorType -eq 'Power' -and $_.Name -match 'GPU|Package' } | ForEach-Object { [double]$_.Value } | Where-Object { $_ -gt 0 })
+            if ($powers.Count -gt 0) {
+                $sample.PowerW = [Math]::Round((($powers | Measure-Object -Maximum).Maximum), 1)
+                $sample.PowerSource = 'LibreHardwareMonitor'
+            }
+        }
+    } catch { }
+    if ($null -eq $sample.TempC) {
+        try {
+            $zones = @(Get-CimInstance -Namespace 'root/wmi' -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction SilentlyContinue)
+            $temps = @($zones | ForEach-Object { ([double]$_.CurrentTemperature / 10.0) - 273.15 } | Where-Object { $_ -gt 10 -and $_ -lt 120 })
+            if ($temps.Count -gt 0) {
+                $sample.TempC = [Math]::Round((($temps | Measure-Object -Maximum).Maximum), 1)
+                $sample.TempSource = 'ACPI thermal zone'
+            }
+        } catch { }
+    }
+    if ($null -eq $sample.TempC) {
+        try {
+            $counter = Get-Counter '\Thermal Zone Information(*)\Temperature' -ErrorAction SilentlyContinue
+            $temps = @($counter.CounterSamples | ForEach-Object {
+                    $v = [double]$_.CookedValue
+                    if ($v -gt 150) { $v = $v - 273.15 }
+                    $v
+                } | Where-Object { $_ -gt 10 -and $_ -lt 120 })
+            if ($temps.Count -gt 0) {
+                $sample.TempC = [Math]::Round((($temps | Measure-Object -Maximum).Maximum), 1)
+                $sample.TempSource = 'Windows Thermal Zone'
+            }
+        } catch { }
+    }
+    if ($null -eq $sample.PowerW) {
+        try {
+            $counter = Get-Counter '\Power Meter(*)\Power' -ErrorAction SilentlyContinue
+            $vals = @($counter.CounterSamples | ForEach-Object { [double]$_.CookedValue } | Where-Object { $_ -gt 0 })
+            if ($vals.Count -gt 0) {
+                $raw = ($vals | Measure-Object -Maximum).Maximum
+                if ($raw -gt 2000) { $raw = $raw / 1000.0 }
+                $sample.PowerW = [Math]::Round($raw, 1)
+                $sample.PowerSource = 'Windows Power Meter'
+            }
+        } catch { }
+    }
+    return $sample
+}
+
+function Get-LogsDirectory([string]$LocalAppData) {
+    return (Join-Path $LocalAppData 'VIctoryBogdy\amd-preload-v1\logs')
+}
+
+function Get-CrashMarkers([string]$Text) {
+    $markers = New-Object System.Collections.Generic.List[string]
+    $excerpt = New-Object System.Collections.Generic.List[string]
+    $patterns = @('DXGI_ERROR_DEVICE_REMOVED', 'DXGI_ERROR_DEVICE_HUNG', 'DXGI_ERROR_DEVICE_RESET', '0x887A0005', '0x887A0006', 'host GPU device removed', 'stall: no frame begun', 'PageFault', 'page fault', 'DRED', 'DEVICE_HUNG', 'MAKE_RESIDENT')
+    $dredPatterns = @('DRED', 'PageFault', 'page fault', 'DEVICE_REMOVED', 'DEVICE_HUNG', '0x887A0005', '0x887A0006', 'host GPU device removed', 'stall: no frame begun', 'breadcrumb', 'DeviceRemovedReason')
+    $lines = @($Text -split "`n")
+    foreach ($raw in $lines) {
+        $line = $raw.Trim()
+        if (-not $line) { continue }
+        $hit = $false
+        foreach ($p in $patterns) { if ($line -match [regex]::Escape($p)) { $hit = $true; break } }
+        if ($hit) {
+            if ($markers.Count -lt 12 -and -not $markers.Contains($line)) { $markers.Add($line) }
+            if ($excerpt.Count -lt 80) { $excerpt.Add($line) }
+            continue
+        }
+        foreach ($p in $dredPatterns) {
+            if ($line -match [regex]::Escape($p)) {
+                if ($excerpt.Count -lt 80) { $excerpt.Add($line) }
+                break
+            }
+        }
+    }
+    return @{ Found = ($markers.Count -gt 0); Markers = $markers.ToArray(); Excerpt = $excerpt.ToArray() }
+}
+
+function Find-LatestCrash([string]$LogsDir, [datetime]$Since = ([datetime]::MinValue)) {
+    if (-not (Test-Path -LiteralPath $LogsDir -PathType Container)) { return @{ Detected = $false; LogPath = ''; ExitCode = $null; ExitHex = ''; Markers = @(); Excerpt = @(); Dred = $false } }
+    $logs = @(Get-ChildItem -LiteralPath $LogsDir -Filter '*-runtime.log' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $Since } |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 5)
+    $latest = $null
+    foreach ($log in $logs) {
+        $tail = ''
+        try {
+            $fs = [IO.File]::Open($log.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            try {
+                $start = [Math]::Max([long]0, $fs.Length - (2MB))
+                $fs.Position = $start
+                $buf = New-Object byte[] ([int]($fs.Length - $start))
+                $read = $fs.Read($buf, 0, $buf.Length)
+                $tail = [Text.Encoding]::UTF8.GetString($buf, 0, $read)
+            } finally { $fs.Dispose() }
+        } catch { }
+        $markers = Get-CrashMarkers $tail
+        $exitCode = $null
+        $exitHex = ''
+        $exitPath = $log.FullName + '.exit.json'
+        if (Test-Path -LiteralPath $exitPath -PathType Leaf) {
+            try {
+                $ex = [IO.File]::ReadAllText($exitPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
+                if ($ex.PSObject.Properties.Name -contains 'ExitCode') { $exitCode = [long]$ex.ExitCode }
+                if ($ex.PSObject.Properties.Name -contains 'ExitCodeHex') { $exitHex = [string]$ex.ExitCodeHex }
+            } catch { }
+        }
+        $nonZero = (Test-CrashExitCode $exitCode)
+        $detected = $markers.Found -or $nonZero
+        $info = @{ Detected = $detected; LogPath = $log.FullName; ExitCode = $exitCode; ExitHex = $exitHex; Markers = $markers.Markers; Excerpt = $markers.Excerpt; Dred = ($tail -match 'DRED|PageFault|page fault|DEVICE_HUNG|DEVICE_REMOVED|0x887A000') }
+        if (-not $latest) { $latest = $info }
+        if ($detected) { return $info }
+    }
+    if ($latest) { return $latest }
+    return @{ Detected = $false; LogPath = ''; ExitCode = $null; ExitHex = ''; Markers = @(); Excerpt = @(); Dred = $false }
+}
+
+function Test-CrashExitCode($Code) {
+    if ($null -eq $Code) { return $false }
+    $masked = [long]$Code
+    if ($masked -lt 0) { $masked += 4294967296 }
+    return ($masked -ne 0 -and $masked -ne 3221225786)
+}
+
+function New-CrashReport($Crash, [string]$StateDir, [string]$GameDir, [string]$LauncherVersion, [string]$SettingsSummary, [string]$GpuName) {
+    if (-not $Crash -or -not $Crash.Detected) { return $null }
+    $dir = Join-Path $StateDir 'recovery\reports'
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $base = [IO.Path]::GetFileNameWithoutExtension([IO.Path]::GetFileName([string]$Crash.LogPath))
+    if ([string]::IsNullOrWhiteSpace($base)) { $base = Get-Date -Format 'yyyyMMdd-HHmmss' }
+    $report = Join-Path $dir ("crash-$base.txt")
+    if (Test-Path -LiteralPath $report -PathType Leaf) { return $report }
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add('cyberpunk-rdna2 automatic crash / DRED report')
+    $lines.Add('Generated: ' + (Get-Date).ToString('o'))
+    $lines.Add('Launcher: ' + $LauncherVersion)
+    $lines.Add('Game folder: ' + $GameDir)
+    $lines.Add('GPU: ' + $GpuName)
+    $lines.Add('Log: ' + $Crash.LogPath)
+    $lines.Add('Detected crash/DRED: ' + [string]$Crash.Detected)
+    $lines.Add('DRED markers: ' + [string]$Crash.Dred)
+    if ($null -ne $Crash.ExitCode) { $lines.Add('Exit code: ' + [string]$Crash.ExitCode + ' ' + [string]$Crash.ExitHex) }
+    $lines.Add('Markers:')
+    foreach ($m in @($Crash.Markers)) { $lines.Add('  ' + $m) }
+    $lines.Add('Settings snapshot:')
+    $lines.Add('  ' + $SettingsSummary)
+    $lines.Add('Log excerpt:')
+    foreach ($l in @($Crash.Excerpt)) { $lines.Add('  ' + $l) }
+    [IO.File]::WriteAllText($report, ($lines -join "`r`n") + "`r`n", [Text.UTF8Encoding]::new($false))
+    try {
+        $json = [ordered]@{
+            generated = (Get-Date).ToString('o'); launcher = $LauncherVersion; game_folder = $GameDir; gpu = $GpuName;
+            log = $Crash.LogPath; detected = $Crash.Detected; dred = $Crash.Dred; exit_code = $Crash.ExitCode; exit_hex = $Crash.ExitHex;
+            markers = @($Crash.Markers); excerpt = @($Crash.Excerpt); settings = $SettingsSummary
+        }
+        [IO.File]::WriteAllText(([IO.Path]::ChangeExtension($report, '.json')), ($json | ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
+    } catch { }
+    return $report
+}
+
+function Get-DataDirectory([string]$LocalAppData) { return (Join-Path $LocalAppData 'VIctoryBogdy\data') }
+
+function Get-CacheDirectory([string]$LocalAppData) {
+    $homeDir = Join-Path $LocalAppData 'VIctoryBogdy'
+    $note = Join-Path $homeDir 'launcher-cache-dir.txt'
+    if (Test-Path -LiteralPath $note -PathType Leaf) {
+        try {
+            $chosen = ([IO.File]::ReadAllText($note)).Trim()
+            if ($chosen -and (Split-Path -Leaf $chosen) -eq 'bogdy-cache' -and (Test-Path -LiteralPath (Split-Path -Parent $chosen) -PathType Container)) {
+                return $chosen
+            }
+        } catch { }
+    }
+    return (Join-Path $homeDir 'bogdy-cache')
+}
+
+function Add-DirectoryToZip($Zip, [string]$SourceDir, [string]$Prefix) {
+    if (-not (Test-Path -LiteralPath $SourceDir -PathType Container)) { return 0 }
+    $root = (Resolve-Path -LiteralPath $SourceDir).Path.TrimEnd('\')
+    $count = 0
+    $files = @(Get-ChildItem -LiteralPath $SourceDir -Recurse -File -ErrorAction SilentlyContinue)
+    foreach ($file in $files) {
+        $rel = $file.FullName.Substring($root.Length).TrimStart('\').Replace('\', '/')
+        $entryName = $Prefix + '/' + $rel
+        try {
+            $entry = $Zip.CreateEntry($entryName, [IO.Compression.CompressionLevel]::Fastest)
+            $out = $entry.Open()
+            $in = [IO.File]::OpenRead($file.FullName)
+            try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+            $count++
+        } catch { }
+    }
+    return $count
+}
+
+function New-RecoveryBackup([string]$DataDir, [string]$CacheDir, [string]$BackupDir, [string]$VersionLabel = '') {
+    Ensure-ZipTypes
+    New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $zipPath = Join-Path $BackupDir ("recovery-$stamp.zip")
+    $zip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $dataCount = Add-DirectoryToZip $zip $DataDir 'data'
+        $cacheCount = Add-DirectoryToZip $zip $CacheDir 'cache'
+        $manifest = [ordered]@{
+            schema = 1; created = (Get-Date).ToString('o'); version = $VersionLabel;
+            data_path = $DataDir; cache_path = $CacheDir; data_files = $dataCount; cache_files = $cacheCount
+        }
+        $entry = $zip.CreateEntry('backup.json')
+        $writer = New-Object System.IO.StreamWriter($entry.Open(), [Text.UTF8Encoding]::new($false))
+        try { $writer.Write(($manifest | ConvertTo-Json -Depth 4)) } finally { $writer.Dispose() }
+    } finally { $zip.Dispose() }
+    return @{ Path = $zipPath; DataFiles = $dataCount; CacheFiles = $cacheCount }
+}
+
+function Restore-RecoveryBackup([string]$ZipPath, [string]$DataDir, [string]$CacheDir) {
+    Ensure-ZipTypes
+    if (-not (Test-Path -LiteralPath $ZipPath -PathType Leaf)) { throw "Backup not found: $ZipPath" }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $renamed = @()
+    foreach ($dir in @($DataDir, $CacheDir)) {
+        if (Test-Path -LiteralPath $dir -PathType Container) {
+            $bak = "$dir.before-restore-$stamp"
+            Rename-Item -LiteralPath $dir -NewName (Split-Path -Leaf $bak)
+            $renamed += @{ Dir = $dir; Bak = $bak }
+        }
+    }
+    try {
+        $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        try {
+            $count = 0
+            foreach ($entry in $zip.Entries) {
+                $name = $entry.FullName.Replace('\', '/')
+                if ($name -eq 'backup.json' -or $name.EndsWith('/')) { continue }
+                $root = $null
+                $rest = $null
+                if ($name.StartsWith('data/')) { $root = $DataDir; $rest = $name.Substring(5) }
+                elseif ($name.StartsWith('cache/')) { $root = $CacheDir; $rest = $name.Substring(6) }
+                else { continue }
+                if ([string]::IsNullOrWhiteSpace($rest) -or $rest.Contains('..')) { continue }
+                $target = Join-Path $root ($rest.Replace('/', '\'))
+                $fullRoot = [IO.Path]::GetFullPath($root + '\')
+                $fullTarget = [IO.Path]::GetFullPath($target)
+                if (-not $fullTarget.StartsWith($fullRoot, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                $parent = Split-Path -Parent $fullTarget
+                if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+                $in = $entry.Open()
+                $out = [IO.File]::Create($fullTarget)
+                try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
+                $count++
+            }
+        } finally { $zip.Dispose() }
+    } catch {
+        foreach ($pair in $renamed) {
+            if (Test-Path -LiteralPath $pair.Dir) { Remove-Item -LiteralPath $pair.Dir -Recurse -Force -ErrorAction SilentlyContinue }
+            if (Test-Path -LiteralPath $pair.Bak) { Rename-Item -LiteralPath $pair.Bak -NewName (Split-Path -Leaf $pair.Dir) -ErrorAction SilentlyContinue }
+        }
+        throw
+    }
+    return @{ Restored = $count; Renamed = $renamed }
+}
+
+$script:VersionItems = @(
+    'victory-amd.exe', 'build-info.json', 'release-info.json', 'shader-replace', 'shader-replace-amd', 'scripts',
+    'cyberpunk-rdna2-launcher.ps1', 'cyberpunk-rdna2-launcher.exe', 'CYBERPUNK-RDNA2-LAUNCHER.cmd', 'launcher',
+    'mods\BogdyMenu\themes\cyberpunk-rdna2.ini', 'mods\BogdyMenu\themes\cyberpunk-rdna2',
+    'mods\BogdyMunu\themes\cyberpunk-rdna2.ini', 'mods\BogdyMunu\themes\cyberpunk-rdna2'
+)
+
+function Copy-VersionFiles([string]$SourceRoot, [string]$DestDir) {
+    New-Item -ItemType Directory -Force -Path $DestDir | Out-Null
+    $count = 0
+    foreach ($rel in $script:VersionItems) {
+        if ($rel -match '^mods\\BogdyMunu' -and (Test-Path -LiteralPath (Join-Path $SourceRoot 'mods\BogdyMenu'))) { continue }
+        $from = Join-Path $SourceRoot $rel
+        if (-not (Test-Path -LiteralPath $from)) { continue }
+        $to = Join-Path $DestDir $rel
+        $parent = Split-Path -Parent $to
+        if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+        Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+        $count++
+    }
+    return $count
+}
+
+function Save-HealthySnapshot([string]$LauncherRoot, [string]$StateDir, [string]$VersionLabel) {
+    $healthy = Join-Path $StateDir 'healthy'
+    $temp = Join-Path $StateDir ('healthy.new-' + [guid]::NewGuid().ToString('N'))
+    $files = Join-Path $temp 'files'
+    $count = Copy-VersionFiles $LauncherRoot $files
+    if ($count -eq 0) { throw 'No version files found to snapshot.' }
+    $manifest = [ordered]@{
+        schema = 1; created = (Get-Date).ToString('o'); version = $VersionLabel;
+        build_info = $(if (Test-Path -LiteralPath (Join-Path $LauncherRoot 'build-info.json') -PathType Leaf) { try { [IO.File]::ReadAllText((Join-Path $LauncherRoot 'build-info.json')) | ConvertFrom-Json } catch { $null } } else { $null });
+        items = @($script:VersionItems); copied = $count
+    }
+    [IO.File]::WriteAllText((Join-Path $temp 'manifest.json'), ($manifest | ConvertTo-Json -Depth 8), [Text.UTF8Encoding]::new($false))
+    if (Test-Path -LiteralPath $healthy) {
+        $oldDir = Join-Path $StateDir 'recovery'
+        New-Item -ItemType Directory -Force -Path $oldDir | Out-Null
+        $oldTarget = Join-Path $oldDir ('healthy-old-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        if (Test-Path -LiteralPath $oldTarget) { Remove-Item -LiteralPath $oldTarget -Recurse -Force }
+        Move-Item -LiteralPath $healthy -Destination $oldTarget
+    }
+    Move-Item -LiteralPath $temp -Destination $healthy
+    return $manifest
+}
+
+function Get-HealthyInfo([string]$StateDir) {
+    $manifest = Join-Path $StateDir 'healthy\manifest.json'
+    if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) { return $null }
+    try { return [IO.File]::ReadAllText($manifest, [Text.Encoding]::UTF8) | ConvertFrom-Json } catch { return $null }
+}
+
+function Restore-HealthySnapshot([string]$LauncherRoot, [string]$StateDir) {
+    $healthyFiles = Join-Path $StateDir 'healthy\files'
+    if (-not (Test-Path -LiteralPath $healthyFiles -PathType Container)) { throw 'No healthy version snapshot found.' }
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $backupDir = Join-Path $StateDir ('recovery\pre-rollback-' + $stamp)
+    $null = Copy-VersionFiles $LauncherRoot $backupDir
+    $copied = 0
+    $hasMenu = Test-Path -LiteralPath (Join-Path $healthyFiles 'mods\BogdyMenu')
+    foreach ($rel in $script:VersionItems) {
+        if ($rel -match '^mods\\BogdyMunu' -and $hasMenu) { continue }
+        $from = Join-Path $healthyFiles $rel
+        if (-not (Test-Path -LiteralPath $from)) { continue }
+        $to = Join-Path $LauncherRoot $rel
+        if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
+        $parent = Split-Path -Parent $to
+        if ($parent) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+        Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+        $copied++
+    }
+    if ($copied -eq 0) { throw 'Healthy version snapshot is empty.' }
+    return $backupDir
+}
+
+function Get-CurrentReleaseInfo([string]$LauncherRoot) {
+    $info = @{ Tag = ''; Version = ''; Commit = ''; Zip = ''; Sha256 = '' }
+    $release = Join-Path $LauncherRoot 'release-info.json'
+    if (Test-Path -LiteralPath $release -PathType Leaf) {
+        try {
+            $doc = [IO.File]::ReadAllText($release, [Text.Encoding]::UTF8) | ConvertFrom-Json
+            foreach ($p in $doc.PSObject.Properties) { $info[$p.Name] = [string]$p.Value }
+        } catch { }
+    }
+    if (-not $info.Commit) {
+        $build = Join-Path $LauncherRoot 'build-info.json'
+        if (Test-Path -LiteralPath $build -PathType Leaf) {
+            try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
+        }
+    }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-6' }
+    if (-not $info.Version) { $info.Version = 'Core 6' }
+    return $info
+}
+
+function Get-ReleaseCoreNumber([string]$Tag) {
+    if ($Tag -and $Tag -match 'core-(\d+)') { return [int]$Matches[1] }
+    return 0
+}
+
+function Compare-ReleaseTags([string]$CurrentTag, [string]$LatestTag) {
+    $cur = Get-ReleaseCoreNumber $CurrentTag
+    $latest = Get-ReleaseCoreNumber $LatestTag
+    if ($latest -gt $cur) { return 'update' }
+    if ($latest -lt $cur) { return 'newer' }
+    if ($LatestTag -and $LatestTag -ne $CurrentTag) { return 'different' }
+    return 'current'
+}
+
+function Get-FileSha256([string]$Path) {
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Get-CurrentSettingsSummary {
+    $vals = Read-IniValues $script:SettingsPath
+    $keys = @('ray_tracing', 'upscaler', 'fsr_version', 'upscaler_mode', 'frame_generation', 'frame_generator', 'fsr_hudless', 'image_preset', 'texture_detail')
+    $parts = @()
+    foreach ($k in $keys) {
+        $v = if ($vals.ContainsKey($k)) { [string]$vals[$k] } else { 'default' }
+        $parts += ($k + '=' + $v)
+    }
+    return ($parts -join ' ')
+}
+
+function Get-ObjectProp($Obj, [string]$Name, $Default = $null) {
+    if ($null -eq $Obj) { return $Default }
+    try {
+        if ($Obj -is [System.Collections.IDictionary]) {
+            if ($Obj.Contains($Name)) { return $Obj[$Name] }
+            return $Default
+        }
+        $prop = $Obj.PSObject.Properties[$Name]
+        if ($null -eq $prop) { return $Default }
+        return $prop.Value
+    } catch { return $Default }
+}
+
+function Format-Text([string]$Template, [object[]]$Values) {
+    if ($null -eq $Values -or $Values.Count -eq 0) { return $Template }
+    try { return ($Template -f $Values) } catch { return $Template }
+}
+
+function Format-Inv($Value, [int]$Digits = 1) {
+    if ($null -eq $Value) { return '' }
+    $d = 0.0
+    if (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return [string]$Value }
+    if ($Digits -le 0) { return ([Math]::Round($d, 0)).ToString('0', [Globalization.CultureInfo]::InvariantCulture) }
+    return ([Math]::Round($d, $Digits)).ToString(('0.' + ('0' * $Digits)), [Globalization.CultureInfo]::InvariantCulture)
+}
+
+function Convert-InvDouble($Value) {
+    if ($null -eq $Value) { return 0.0 }
+    $d = 0.0
+    if ([double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return $d }
+    return 0.0
+}
+
+function Format-Delta([double]$Delta, [int]$Digits = 1) {
+    $sign = if ($Delta -gt 0) { '+' } else { '' }
+    return $sign + (Format-Inv $Delta $Digits)
+}
+
+function Format-BenchValue($Value, [int]$Digits, [string]$Unit, [bool]$AllowZero = $false) {
+    if ($null -eq $Value) { return 'N/A' }
+    $d = 0.0
+    if (-not [double]::TryParse([string]$Value, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$d)) { return 'N/A' }
+    if ($Digits -eq 0 -and $d -le 0 -and -not $AllowZero) { return 'N/A' }
+    if ($Unit -and $d -le 0 -and -not $AllowZero) { return 'N/A' }
+    return (Format-Inv $d $Digits) + $Unit
+}
+
+function Format-ShortDate([string]$Value) {
+    if ([string]::IsNullOrWhiteSpace($Value)) { return '-' }
+    $text = $Value
+    if ($text.Length -ge 19) { $text = $text.Substring(0, 19) }
+    return $text.Replace('T', ' ')
+}
+
+function Open-FolderPath([string]$Path) {
+    if ([string]::IsNullOrWhiteSpace($Path)) { return }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) { New-Item -ItemType Directory -Force -Path $Path | Out-Null }
+    Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $Path + '"') | Out-Null
+}
+
+function Invoke-CrashScan([datetime]$Since = ([datetime]::MinValue), $ExitCode = $null) {
+    $logsDir = Get-LogsDirectory $script:LocalAppData
+    $crash = Find-LatestCrash $logsDir $Since
+    if (-not $crash.Detected -and (Test-CrashExitCode $ExitCode)) {
+        $masked = [long]$ExitCode
+        if ($masked -lt 0) { $masked += 4294967296 }
+        $hex = '0x' + ([uint32]($masked -band 4294967295)).ToString('X8')
+        $crash = @{
+            Detected = $true; LogPath = [string](Get-ObjectProp $crash 'LogPath' ''); ExitCode = [long]$ExitCode; ExitHex = $hex;
+            Markers = @('process exit code ' + [string]$ExitCode + ' (' + $hex + ')'); Excerpt = @(); Dred = $false
+        }
+    }
+    if (-not $crash.Detected) { return $null }
+    $gpu = Get-GpuInfo
+    $report = New-CrashReport $crash $script:StateDir $script:GameDir $script:VersionLabel (Get-CurrentSettingsSummary) $gpu.Name
+    return @{ Report = $report; Crash = $crash }
+}
+
+function Get-RecoveryBackupInfo([string]$ZipPath) {
+    Ensure-ZipTypes
+    try {
+        $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        try {
+            $entry = $zip.Entries | Where-Object { $_.FullName -eq 'backup.json' } | Select-Object -First 1
+            if ($entry) {
+                $reader = New-Object System.IO.StreamReader($entry.Open(), [Text.Encoding]::UTF8)
+                try {
+                    $text = $reader.ReadToEnd()
+                    if ($text) { return ($text | ConvertFrom-Json) }
+                } finally { $reader.Dispose() }
+            }
+        } finally { $zip.Dispose() }
+    } catch { }
+    return $null
+}
+
 function Invoke-SelfTest {
     $script:BuildRoot = Resolve-LauncherRoot $Root
     $script:LauncherDir = Join-Path $script:BuildRoot 'launcher'
@@ -549,6 +1210,124 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
         if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
+        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download')) {
+            if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
+        }
+
+        Ensure-ZipTypes
+        $benchCsv = Join-Path $tempBase 'bench.frames.csv'
+        $csvLines = New-Object System.Collections.Generic.List[string]
+        $csvLines.Add('frame,t_us,frame_ms,fg,in_world')
+        for ($i = 0; $i -lt 5; $i++) {
+            $csvLines.Add(('pre-{0},{1},5.0,0,0' -f $i, ($i * 10000)))
+        }
+        for ($i = 0; $i -lt 100; $i++) {
+            $ms = if ($i -eq 99) { '50.0' } else { '10.0' }
+            $fg = if ($i % 2 -eq 0) { '1' } else { '0' }
+            $csvLines.Add(('{0},{1},{2},{3},1' -f $i, (1000000 + $i * 10000), $ms, $fg))
+        }
+        [IO.File]::WriteAllText($benchCsv, (($csvLines -join "`r`n") + "`r`n"), [Text.Encoding]::ASCII)
+        $stats = Get-CsvBenchmarkStats $benchCsv 1.0 $true
+        if (-not $stats) { throw 'benchmark stats not computed' }
+        if ($stats.Frames -ne 100) { throw "benchmark frame count: $($stats.Frames)" }
+        if ([Math]::Abs([double]$stats.AvgFps - 96.15) -gt 0.05) { throw "benchmark avg fps: $($stats.AvgFps)" }
+        if ([Math]::Abs([double]$stats.Low1Fps - 20.0) -gt 0.01) { throw "benchmark 1% low: $($stats.Low1Fps)" }
+        if ([Math]::Abs([double]$stats.FgShare - 0.5) -gt 0.001) { throw "benchmark fg share: $($stats.FgShare)" }
+        $shortStats = Get-CsvBenchmarkStats $benchCsv 0.5 $true
+        if (-not $shortStats -or $shortStats.Frames -ne 51) { throw 'benchmark duration window failed' }
+        $noWorldCsv = Join-Path $tempBase 'bench-noworld.frames.csv'
+        [IO.File]::WriteAllText($noWorldCsv, "frame,t_us,frame_ms,fg,in_world`r`n0,0,10.0,0,0`r`n1,10000,10.0,0,0`r`n", [Text.Encoding]::ASCII)
+        if ($null -ne (Get-CsvBenchmarkStats $noWorldCsv 0 $true)) { throw 'benchmark world filter failed' }
+        if (-not (Get-CsvBenchmarkStats $noWorldCsv 0 $false)) { throw 'benchmark optional world filter failed' }
+        if ($null -ne (Get-CsvBenchmarkStats (Join-Path $tempBase 'missing.frames.csv') 0 $true)) { throw 'benchmark missing csv failed' }
+
+        $rec = Get-PresetRecommendation ([pscustomobject]@{ AvgFps = 120; Low1Fps = 90 }) 8000 70 16000
+        if ($rec.Preset -ne 'ps5-pro') { throw "recommendation ps5-pro: $($rec.Preset)" }
+        $rec = Get-PresetRecommendation ([pscustomobject]@{ AvgFps = 120; Low1Fps = 90 }) 0 85 16000
+        if ($rec.Preset -ne 'series-s') { throw "recommendation thermal: $($rec.Preset)" }
+        $rec = Get-PresetRecommendation ([pscustomobject]@{ AvgFps = 120; Low1Fps = 90 }) 14500 70 16000
+        if ($rec.Preset -ne 'series-s') { throw "recommendation vram: $($rec.Preset)" }
+        $rec = Get-PresetRecommendation ([pscustomobject]@{ AvgFps = 70; Low1Fps = 55 }) 6000 72 16000
+        if ($rec.Preset -ne 'ps5') { throw "recommendation ps5: $($rec.Preset)" }
+        $rec = Get-PresetRecommendation ([pscustomobject]@{ AvgFps = 50; Low1Fps = 45 }) 6000 72 16000
+        if ($rec.Preset -ne 'series-s') { throw "recommendation low fps: $($rec.Preset)" }
+
+        Save-BenchResults $script:StateDir @([ordered]@{ id = 'selftest'; date = (Get-Date).ToString('o'); avg_fps = 100.0; low1_fps = 80.0 })
+        $loaded = @(Load-BenchResults $script:StateDir)
+        if ($loaded.Count -ne 1 -or [double](Get-ObjectProp $loaded[0] 'avg_fps' 0) -ne 100.0) { throw 'benchmark results save/load failed' }
+
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-7') -ne 'update') { throw 'release compare update' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-6') -ne 'current') { throw 'release compare current' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-5') -ne 'newer') { throw 'release compare newer' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-6' 'cyberpunk-rdna2-core-6-hotfix') -ne 'different') { throw 'release compare different' }
+        $riFallback = Get-CurrentReleaseInfo $tempBase
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-6' -or $riFallback.Version -ne 'Core 6') { throw 'release info fallback' }
+        [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-9","version":"Core 9","commit":"deadbeef"}', [Text.Encoding]::UTF8)
+        $ri = Get-CurrentReleaseInfo $tempBase
+        if ($ri.Tag -ne 'cyberpunk-rdna2-core-9' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
+
+        $crashLogs = Get-LogsDirectory $script:LocalAppData
+        New-Item -ItemType Directory -Force -Path $crashLogs | Out-Null
+        $crashLog = Join-Path $crashLogs '20260101-120000-runtime.log'
+        [IO.File]::WriteAllText($crashLog, "boot ok`nDXGI_ERROR_DEVICE_REMOVED 0x887A0005`nDRED PageFault at 0x1234`n", [Text.Encoding]::UTF8)
+        [IO.File]::WriteAllText($crashLog + '.exit.json', '{"ExitCode": -2005270523, "ExitCodeHex": "0x887A0005"}', [Text.Encoding]::UTF8)
+        $crash = Find-LatestCrash $crashLogs
+        if (-not $crash.Detected -or -not $crash.Dred) { throw 'crash marker detection failed' }
+        $report = New-CrashReport $crash $script:StateDir 'C:\game' 'Core 6' 'upscaler=fsr' 'RX 6800 XT'
+        if (-not $report -or -not (Test-Path -LiteralPath $report -PathType Leaf)) { throw 'crash report not created' }
+        if (-not (Test-Path -LiteralPath ([IO.Path]::ChangeExtension($report, '.json')) -PathType Leaf)) { throw 'crash report json not created' }
+        $cleanLogs = Join-Path $tempBase 'logs-clean'
+        New-Item -ItemType Directory -Force -Path $cleanLogs | Out-Null
+        $cleanLog = Join-Path $cleanLogs '20260101-130000-runtime.log'
+        [IO.File]::WriteAllText($cleanLog, "all good`n", [Text.Encoding]::UTF8)
+        [IO.File]::WriteAllText($cleanLog + '.exit.json', '{"ExitCode": 0, "ExitCodeHex": "0x00000000"}', [Text.Encoding]::UTF8)
+        if ((Find-LatestCrash $cleanLogs).Detected) { throw 'clean log treated as crash' }
+        if (-not (Test-CrashExitCode 5) -or (Test-CrashExitCode 0) -or (Test-CrashExitCode 3221225786)) { throw 'crash exit code filter failed' }
+
+        $beforeRecoveryText = [IO.File]::ReadAllText($settings)
+        $cacheDir = Get-CacheDirectory $script:LocalAppData
+        $cacheShaders = Join-Path $cacheDir 'shaders'
+        New-Item -ItemType Directory -Force -Path $cacheShaders | Out-Null
+        $cacheMarker = Join-Path $cacheShaders 'cache-test.bin'
+        [IO.File]::WriteAllText($cacheMarker, 'cachedata', [Text.Encoding]::ASCII)
+        $recBackupDir = Join-Path $script:StateDir 'recovery\backups'
+        $recBackup = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) $cacheDir $recBackupDir 'Core 6'
+        if (-not (Test-Path -LiteralPath $recBackup.Path -PathType Leaf)) { throw 'recovery backup not created' }
+        if ($recBackup.DataFiles -lt 1 -or $recBackup.CacheFiles -lt 1) { throw 'recovery backup empty' }
+        $bkInfo = Get-RecoveryBackupInfo $recBackup.Path
+        if (-not $bkInfo -or (Get-ObjectProp $bkInfo 'version' '') -ne 'Core 6') { throw 'recovery backup manifest missing' }
+        [IO.File]::WriteAllText($settings, "[picture]`r`nupscaler = corrupt`r`n", [Text.Encoding]::UTF8)
+        Remove-Item -LiteralPath $cacheMarker -Force
+        $restoreResult = Restore-RecoveryBackup $recBackup.Path (Get-DataDirectory $script:LocalAppData) $cacheDir
+        if ((Get-ObjectProp $restoreResult 'Restored' 0) -lt 2) { throw 'recovery restore count' }
+        if ([IO.File]::ReadAllText($settings) -ne $beforeRecoveryText) { throw 'recovery restore settings' }
+        if ([IO.File]::ReadAllText($cacheMarker) -ne 'cachedata') { throw 'recovery restore cache' }
+        $preRestore = @(Get-ChildItem -LiteralPath (Join-Path $script:LocalAppData 'VIctoryBogdy') -Directory -Filter '*.before-restore-*')
+        if ($preRestore.Count -lt 1) { throw 'recovery pre-restore copy missing' }
+
+        $fakeRoot = Join-Path $tempBase 'rollback-root'
+        New-Item -ItemType Directory -Force -Path (Join-Path $fakeRoot 'scripts'), (Join-Path $fakeRoot 'launcher'), (Join-Path $fakeRoot 'mods\BogdyMenu\themes') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'victory-amd.exe'), 'exe-v1', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'build-info.json'), '{"commit":"selftest"}', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'scripts\PLAY_AMD.ps1'), 'script-v1', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'launcher\cyberpunk-rdna2-launcher.ps1'), 'launcher-v1', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'theme-v1', [Text.Encoding]::ASCII)
+        $healthyManifest = Save-HealthySnapshot $fakeRoot $script:StateDir 'Core 6'
+        if ((Get-ObjectProp $healthyManifest 'copied' 0) -lt 4) { throw 'healthy snapshot copy count' }
+        if (-not (Get-HealthyInfo $script:StateDir)) { throw 'healthy snapshot manifest missing' }
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'victory-amd.exe'), 'exe-broken', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'scripts\PLAY_AMD.ps1'), 'script-broken', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'launcher\cyberpunk-rdna2-launcher.ps1'), 'launcher-broken', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'theme-broken', [Text.Encoding]::ASCII)
+        [IO.File]::WriteAllText((Join-Path $fakeRoot 'mods\BogdyMenu\other.ini'), 'keep-me', [Text.Encoding]::ASCII)
+        $preRollback = Restore-HealthySnapshot $fakeRoot $script:StateDir
+        if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'victory-amd.exe')) -ne 'exe-v1') { throw 'healthy rollback exe' }
+        if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'scripts\PLAY_AMD.ps1')) -ne 'script-v1') { throw 'healthy rollback script' }
+        if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'launcher\cyberpunk-rdna2-launcher.ps1')) -ne 'launcher-v1') { throw 'healthy rollback launcher' }
+        if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini')) -ne 'theme-v1') { throw 'healthy rollback theme' }
+        if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'mods\BogdyMenu\other.ini')) -ne 'keep-me') { throw 'healthy rollback removed unrelated mod' }
+        if (-not (Test-Path -LiteralPath (Join-Path $preRollback 'victory-amd.exe') -PathType Leaf)) { throw 'pre-rollback copy missing' }
+
         Write-Host 'cyberpunk-rdna2 launcher self-test OK'
     } finally {
         Remove-Item -LiteralPath $tempBase -Recurse -Force -ErrorAction SilentlyContinue
@@ -606,6 +1385,40 @@ $script:LogText = ''
 $script:LangButtons = @{}
 $script:ScanLines = New-Object System.Collections.Generic.List[object]
 $script:Particles = New-Object System.Collections.Generic.List[object]
+
+$script:BenchDurations = @(30, 60, 90)
+$script:BenchDurationIndex = 1
+$script:Bench = @{
+    Active = $false; Finalized = $false; Csv = ''; StartedAt = $null;
+    PeakVramMB = 0.0; VramSumMB = 0.0; VramSamples = 0; VramSource = 'N/A';
+    PeakTempC = 0.0; TempSource = 'N/A'; PeakPowerW = 0.0; PowerSource = 'N/A'; LastSample = $null
+}
+$script:BenchResults = @()
+$script:BenchSelectionInit = $false
+$script:BenchIndexA = 0
+$script:BenchIndexB = 0
+$script:BenchRec = @{ Preset = ''; ReasonKey = '' }
+$script:BenchProgress = @{ Key = 'bench_status_idle'; Args = @() }
+$script:BenchTimer = $null
+$script:RecBackups = @()
+$script:RecIndex = 0
+$script:LastCrash = $null
+$script:LastReport = ''
+$script:UpdRelease = $null
+$script:UpdStatus = @{ Key = ''; Args = @() }
+$script:UpdJob = $null
+$script:UpdTimer = $null
+$script:UpdDest = ''
+$script:UpdAssetSize = 0
+$script:UpdAssetName = ''
+$script:UpdDownloadBusy = $false
+$script:UpdChecked = $false
+$script:ActiveStartedAt = $null
+$script:ActivePanel = 'main'
+$script:Busy = $false
+$script:GitHubRepo = 'SajadEthan/victory-bogdy_beter'
+$script:ReleasesUrl = 'https://github.com/SajadEthan/victory-bogdy_beter/releases'
+$script:ReleaseApiUrl = 'https://api.github.com/repos/SajadEthan/victory-bogdy_beter/releases?per_page=10'
 
 function New-HexBrush([string]$Hex) {
     $converter = New-Object System.Windows.Media.BrushConverter
@@ -688,6 +1501,17 @@ $xaml = @'
       <Setter Property="Foreground" Value="#B9A7CC"/>
       <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
+    <Style x:Key="MetricValue" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="Foreground" Value="#5CE8FF"/>
+    </Style>
+    <Style x:Key="BodyText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#E6DCF5"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
   </Window.Resources>
   <Border x:Name="OuterFrame" CornerRadius="14" BorderThickness="1.5" BorderBrush="#FF2EA6" Background="#F205030B">
     <Border.Effect>
@@ -707,6 +1531,7 @@ $xaml = @'
       <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
           <RowDefinition Height="54"/>
+          <RowDefinition Height="34"/>
           <RowDefinition Height="*"/>
           <RowDefinition Height="40"/>
         </Grid.RowDefinitions>
@@ -735,7 +1560,15 @@ $xaml = @'
             </StackPanel>
           </Grid>
         </Border>
-        <Grid x:Name="ContentGrid" Grid.Row="1" Margin="12,8,12,6">
+        <Border Grid.Row="1" Background="#990B0618" BorderBrush="#5CE8FF22" BorderThickness="0,0,0,1">
+          <StackPanel x:Name="NavPanel" Orientation="Horizontal" Margin="12,0" VerticalAlignment="Center">
+            <Button x:Name="NavMainBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
+            <Button x:Name="NavBenchBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
+            <Button x:Name="NavRecoveryBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
+            <Button x:Name="NavUpdateBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
+          </StackPanel>
+        </Border>
+        <Grid x:Name="ContentGrid" Grid.Row="2" Margin="12,8,12,6">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="292"/>
             <ColumnDefinition Width="10"/>
@@ -807,7 +1640,227 @@ $xaml = @'
             </Grid>
           </Border>
         </Grid>
-        <Border Grid.Row="2" Background="#E00A0618" BorderBrush="#FF2EA644" BorderThickness="0,1,0,0">
+        <Grid x:Name="BenchmarkPanel" Grid.Row="2" Margin="12,8,12,6" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="390"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="BenchTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="BenchIntro" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BenchDurPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchDurText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="BenchDurNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <Button x:Name="BenchStartBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,6" Background="#2A0B2A" BorderBrush="#5CE8FF"/>
+                <TextBlock x:Name="BenchProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="BenchRecTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="BenchRecText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
+                <Button x:Name="BenchApplyRecBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="BenchSavedTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="BenchSavedCountText" Style="{StaticResource SmallText}" Margin="0,0,0,4"/>
+                <Grid Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="BenchSelALabel" Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="#FF6B9E" Margin="0,0,6,0"/>
+                  <Button x:Name="BenchPrevABtn" Grid.Column="1" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="2" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchSelAText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                  </Border>
+                  <Button x:Name="BenchNextABtn" Grid.Column="3" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="BenchSelBLabel" Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="#FF6B9E" Margin="0,0,6,0"/>
+                  <Button x:Name="BenchPrevBBtn" Grid.Column="1" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="2" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchSelBText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                  </Border>
+                  <Button x:Name="BenchNextBBtn" Grid.Column="3" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="BenchCompareText" Style="{StaticResource BodyText}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="BenchMetricsTitle" Style="{StaticResource SectionHeader}"/>
+                <UniformGrid Columns="2" Margin="0,0,0,8">
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchAvgLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchAvgText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchLowLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchLowText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchMinLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchMinText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchP99Label" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchP99Text" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchVramLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchVramText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchTempLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchTempText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchPowerLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchPowerText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchFramesLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchFramesText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                </UniformGrid>
+                <TextBlock x:Name="BenchDetailText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="BenchSensorNote" Style="{StaticResource SmallText}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Grid x:Name="RecoveryPanel" Grid.Row="2" Margin="12,8,12,6" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="RecBackupTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="RecBackupInfo" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,5">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="RecNameText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                  </Border>
+                  <Button x:Name="RecNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecBackupDetails" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecCreateBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RecRestoreBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <Button x:Name="RecOpenFolderBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RecStatusText" Style="{StaticResource BodyText}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="RecCrashTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="RecCrashInfo" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecScanBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RecOpenReportBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecCrashDetails" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="RecHealthyTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="RecHealthyInfo" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecSaveHealthyBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RecRollbackBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecHealthyNote" Style="{StaticResource SmallText}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Grid x:Name="UpdatePanel" Grid.Row="2" Margin="12,8,12,6" Visibility="Collapsed">
+          <Border Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="UpdTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdRepoText" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock x:Name="UpdCurrentTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdCurrentText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="UpdCheckBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdOpenReleaseBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdDownloadBtn" Grid.Column="4" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="UpdStatusText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="UpdLatestTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdLatestText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="UpdProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <Button x:Name="UpdOpenFolderBtn" Style="{StaticResource NeonButton}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Border Grid.Row="3" Background="#E00A0618" BorderBrush="#FF2EA644" BorderThickness="0,1,0,0">
           <Grid Margin="14,0">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <Border Grid.Column="0" Width="7" Height="7" CornerRadius="4" Background="#5CE8FF" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -866,6 +1919,86 @@ $script:LogTitle = N 'LogTitle'
 $script:LogBox = N 'LogBox'
 $script:StatusText = N 'StatusText'
 $script:StatusBrand = N 'StatusBrand'
+$script:NavPanel = N 'NavPanel'
+$script:NavMainBtn = N 'NavMainBtn'
+$script:NavBenchBtn = N 'NavBenchBtn'
+$script:NavRecoveryBtn = N 'NavRecoveryBtn'
+$script:NavUpdateBtn = N 'NavUpdateBtn'
+$script:BenchmarkPanel = N 'BenchmarkPanel'
+$script:BenchTitle = N 'BenchTitle'
+$script:BenchIntro = N 'BenchIntro'
+$script:BenchDurPrevBtn = N 'BenchDurPrevBtn'
+$script:BenchDurText = N 'BenchDurText'
+$script:BenchDurNextBtn = N 'BenchDurNextBtn'
+$script:BenchStartBtn = N 'BenchStartBtn'
+$script:BenchProgressText = N 'BenchProgressText'
+$script:BenchRecTitle = N 'BenchRecTitle'
+$script:BenchRecText = N 'BenchRecText'
+$script:BenchApplyRecBtn = N 'BenchApplyRecBtn'
+$script:BenchSavedTitle = N 'BenchSavedTitle'
+$script:BenchSavedCountText = N 'BenchSavedCountText'
+$script:BenchSelALabel = N 'BenchSelALabel'
+$script:BenchPrevABtn = N 'BenchPrevABtn'
+$script:BenchSelAText = N 'BenchSelAText'
+$script:BenchNextABtn = N 'BenchNextABtn'
+$script:BenchSelBLabel = N 'BenchSelBLabel'
+$script:BenchPrevBBtn = N 'BenchPrevBBtn'
+$script:BenchSelBText = N 'BenchSelBText'
+$script:BenchNextBBtn = N 'BenchNextBBtn'
+$script:BenchCompareText = N 'BenchCompareText'
+$script:BenchMetricsTitle = N 'BenchMetricsTitle'
+$script:BenchAvgLabel = N 'BenchAvgLabel'
+$script:BenchAvgText = N 'BenchAvgText'
+$script:BenchLowLabel = N 'BenchLowLabel'
+$script:BenchLowText = N 'BenchLowText'
+$script:BenchMinLabel = N 'BenchMinLabel'
+$script:BenchMinText = N 'BenchMinText'
+$script:BenchP99Label = N 'BenchP99Label'
+$script:BenchP99Text = N 'BenchP99Text'
+$script:BenchVramLabel = N 'BenchVramLabel'
+$script:BenchVramText = N 'BenchVramText'
+$script:BenchTempLabel = N 'BenchTempLabel'
+$script:BenchTempText = N 'BenchTempText'
+$script:BenchPowerLabel = N 'BenchPowerLabel'
+$script:BenchPowerText = N 'BenchPowerText'
+$script:BenchFramesLabel = N 'BenchFramesLabel'
+$script:BenchFramesText = N 'BenchFramesText'
+$script:BenchDetailText = N 'BenchDetailText'
+$script:BenchSensorNote = N 'BenchSensorNote'
+$script:RecoveryPanel = N 'RecoveryPanel'
+$script:RecBackupTitle = N 'RecBackupTitle'
+$script:RecBackupInfo = N 'RecBackupInfo'
+$script:RecPrevBtn = N 'RecPrevBtn'
+$script:RecNameText = N 'RecNameText'
+$script:RecNextBtn = N 'RecNextBtn'
+$script:RecBackupDetails = N 'RecBackupDetails'
+$script:RecCreateBtn = N 'RecCreateBtn'
+$script:RecRestoreBtn = N 'RecRestoreBtn'
+$script:RecOpenFolderBtn = N 'RecOpenFolderBtn'
+$script:RecStatusText = N 'RecStatusText'
+$script:RecCrashTitle = N 'RecCrashTitle'
+$script:RecCrashInfo = N 'RecCrashInfo'
+$script:RecScanBtn = N 'RecScanBtn'
+$script:RecOpenReportBtn = N 'RecOpenReportBtn'
+$script:RecCrashDetails = N 'RecCrashDetails'
+$script:RecHealthyTitle = N 'RecHealthyTitle'
+$script:RecHealthyInfo = N 'RecHealthyInfo'
+$script:RecSaveHealthyBtn = N 'RecSaveHealthyBtn'
+$script:RecRollbackBtn = N 'RecRollbackBtn'
+$script:RecHealthyNote = N 'RecHealthyNote'
+$script:UpdatePanel = N 'UpdatePanel'
+$script:UpdTitle = N 'UpdTitle'
+$script:UpdRepoText = N 'UpdRepoText'
+$script:UpdCurrentTitle = N 'UpdCurrentTitle'
+$script:UpdCurrentText = N 'UpdCurrentText'
+$script:UpdCheckBtn = N 'UpdCheckBtn'
+$script:UpdOpenReleaseBtn = N 'UpdOpenReleaseBtn'
+$script:UpdDownloadBtn = N 'UpdDownloadBtn'
+$script:UpdStatusText = N 'UpdStatusText'
+$script:UpdLatestTitle = N 'UpdLatestTitle'
+$script:UpdLatestText = N 'UpdLatestText'
+$script:UpdProgressText = N 'UpdProgressText'
+$script:UpdOpenFolderBtn = N 'UpdOpenFolderBtn'
 
 function Add-TextItem($Control, [string]$Key) {
     $script:TextItems.Add(@{ Control = $Control; Key = $Key })
@@ -894,6 +2027,49 @@ Add-TextItem $script:RunBtn 'run_game'
 Add-TextItem $script:UpscaleSectionTitle 'upscale_section'
 Add-TextItem $script:QualitySectionTitle 'quality_section'
 Add-TextItem $script:LogTitle 'status_section'
+Add-TextItem $script:NavMainBtn 'nav_main'
+Add-TextItem $script:NavBenchBtn 'nav_benchmark'
+Add-TextItem $script:NavRecoveryBtn 'nav_recovery'
+Add-TextItem $script:NavUpdateBtn 'nav_update'
+Add-TextItem $script:BenchTitle 'bench_title'
+Add-TextItem $script:BenchIntro 'bench_intro'
+Add-TextItem $script:BenchStartBtn 'bench_start'
+Add-TextItem $script:BenchRecTitle 'bench_rec_title'
+Add-TextItem $script:BenchApplyRecBtn 'bench_apply_rec'
+Add-TextItem $script:BenchSavedTitle 'bench_saved_title'
+Add-TextItem $script:BenchSelALabel 'bench_sel_a'
+Add-TextItem $script:BenchSelBLabel 'bench_sel_b'
+Add-TextItem $script:BenchMetricsTitle 'bench_metrics_title'
+Add-TextItem $script:BenchAvgLabel 'bench_metric_avg'
+Add-TextItem $script:BenchLowLabel 'bench_metric_low1'
+Add-TextItem $script:BenchMinLabel 'bench_metric_min'
+Add-TextItem $script:BenchP99Label 'bench_metric_p99'
+Add-TextItem $script:BenchVramLabel 'bench_metric_vram'
+Add-TextItem $script:BenchTempLabel 'bench_metric_temp'
+Add-TextItem $script:BenchPowerLabel 'bench_metric_power'
+Add-TextItem $script:BenchFramesLabel 'bench_metric_frames'
+Add-TextItem $script:BenchSensorNote 'bench_sensor_note'
+Add-TextItem $script:RecBackupTitle 'rec_backup_title'
+Add-TextItem $script:RecBackupInfo 'rec_backup_info'
+Add-TextItem $script:RecCreateBtn 'rec_create'
+Add-TextItem $script:RecRestoreBtn 'rec_restore_selected'
+Add-TextItem $script:RecOpenFolderBtn 'rec_open_folder'
+Add-TextItem $script:RecCrashTitle 'rec_crash_title'
+Add-TextItem $script:RecCrashInfo 'rec_crash_info'
+Add-TextItem $script:RecScanBtn 'rec_scan'
+Add-TextItem $script:RecOpenReportBtn 'rec_open_report'
+Add-TextItem $script:RecHealthyTitle 'rec_healthy_title'
+Add-TextItem $script:RecSaveHealthyBtn 'rec_save_healthy'
+Add-TextItem $script:RecRollbackBtn 'rec_rollback'
+Add-TextItem $script:RecHealthyNote 'rec_healthy_note'
+Add-TextItem $script:UpdTitle 'upd_title'
+Add-TextItem $script:UpdRepoText 'upd_repo_text'
+Add-TextItem $script:UpdCurrentTitle 'upd_current_title'
+Add-TextItem $script:UpdCheckBtn 'upd_check'
+Add-TextItem $script:UpdOpenReleaseBtn 'upd_open_release'
+Add-TextItem $script:UpdDownloadBtn 'upd_download'
+Add-TextItem $script:UpdLatestTitle 'upd_latest_title'
+Add-TextItem $script:UpdOpenFolderBtn 'upd_open_folder'
 
 function Set-Status([string]$Text) {
     $script:StatusText.Text = $Text
@@ -937,20 +2113,31 @@ function Update-LanguageUi {
         Update-RowDisplay $key
     }
     $script:Window.Title = T 'app_title'
+    $panels = @($script:ContentGrid, $script:BenchmarkPanel, $script:RecoveryPanel, $script:UpdatePanel)
     if ($script:Lang -eq 'fa') {
-        $script:ContentGrid.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
-        $script:ContentGrid.FontFamily = [System.Windows.Media.FontFamily]::new('Tahoma')
+        foreach ($panel in $panels) {
+            $panel.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
+            $panel.FontFamily = [System.Windows.Media.FontFamily]::new('Tahoma')
+        }
+        $script:NavPanel.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $script:StatusText.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $script:StatusText.FontFamily = [System.Windows.Media.FontFamily]::new('Tahoma')
         $script:LogBox.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
     } else {
-        $script:ContentGrid.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
-        $script:ContentGrid.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
+        foreach ($panel in $panels) {
+            $panel.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
+            $panel.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
+        }
+        $script:NavPanel.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
         $script:StatusText.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
         $script:StatusText.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
     }
     $script:LangEnBtn.BorderBrush = if ($script:Lang -eq 'en') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
     $script:LangFaBtn.BorderBrush = if ($script:Lang -eq 'fa') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
+    Refresh-BenchmarkUi
+    Refresh-RecoveryUi
+    Refresh-UpdateUi
+    Update-NavHighlight
 }
 
 function Update-RowDisplay([string]$Key) {
@@ -1128,6 +2315,716 @@ function Apply-Preset([string]$Name) {
     Set-Status ((T 'status_preset_applied') -f (T $preset.LabelKey))
 }
 
+function Update-NavHighlight {
+    $pairs = @(
+        @{ Button = $script:NavMainBtn; Name = 'main' },
+        @{ Button = $script:NavBenchBtn; Name = 'benchmark' },
+        @{ Button = $script:NavRecoveryBtn; Name = 'recovery' },
+        @{ Button = $script:NavUpdateBtn; Name = 'update' }
+    )
+    foreach ($pair in $pairs) {
+        if ([string]$pair.Name -eq $script:ActivePanel) {
+            $pair.Button.BorderBrush = New-HexBrush '#5CE8FF'
+            $pair.Button.Background = New-HexBrush '#24103A'
+        } else {
+            $pair.Button.BorderBrush = New-HexBrush '#FF2EA6'
+            $pair.Button.Background = New-HexBrush '#160A28'
+        }
+    }
+}
+
+function Set-Panel([string]$Name) {
+    $map = @{ main = $script:ContentGrid; benchmark = $script:BenchmarkPanel; recovery = $script:RecoveryPanel; update = $script:UpdatePanel }
+    if (-not $map.ContainsKey($Name)) { $Name = 'main' }
+    foreach ($key in $map.Keys) {
+        if ($key -eq $Name) { $map[$key].Visibility = [System.Windows.Visibility]::Visible }
+        else { $map[$key].Visibility = [System.Windows.Visibility]::Collapsed }
+    }
+    $script:ActivePanel = $Name
+    Update-NavHighlight
+    if ($Name -eq 'benchmark') { Refresh-BenchmarkUi }
+    elseif ($Name -eq 'recovery') { Refresh-RecoveryUi }
+    elseif ($Name -eq 'update') { Refresh-UpdateUi }
+}
+
+function Format-PresetLabel([string]$Name) {
+    if ($script:Presets.Contains($Name)) { return (T $script:Presets[$Name].LabelKey) }
+    return $Name
+}
+
+function Set-BenchProgress([string]$Key, [object[]]$Values = @()) {
+    $script:BenchProgress = @{ Key = $Key; Args = $Values }
+    $script:BenchProgressText.Text = Format-Text (T $Key) $Values
+}
+
+function Format-BenchResultLabel($Result, [int]$Index) {
+    $date = Format-ShortDate ([string](Get-ObjectProp $Result 'date' ''))
+    $avg = Format-BenchValue (Get-ObjectProp $Result 'avg_fps' 0) 1 '' $true
+    $low = Format-BenchValue (Get-ObjectProp $Result 'low1_fps' 0) 1 '' $true
+    return (Format-Text (T 'bench_result_line') @(($Index + 1), $date, $avg, $low))
+}
+
+function Get-BenchComparisonText {
+    if ($script:BenchResults.Count -lt 2) { return (T 'bench_compare_same') }
+    if ($script:BenchIndexA -eq $script:BenchIndexB) { return (T 'bench_compare_same') }
+    $a = $script:BenchResults[$script:BenchIndexA]
+    $b = $script:BenchResults[$script:BenchIndexB]
+    $lines = New-Object System.Collections.Generic.List[string]
+    $lines.Add((T 'bench_compare_header'))
+    $metrics = @(
+        @{ Key = 'avg_fps'; Label = 'bench_cmp_avg'; Digits = 1; Unit = ''; AllowZero = $true },
+        @{ Key = 'low1_fps'; Label = 'bench_cmp_low1'; Digits = 1; Unit = ''; AllowZero = $true },
+        @{ Key = 'vram_peak_mb'; Label = 'bench_cmp_vram'; Digits = 0; Unit = ' MB'; AllowZero = $false },
+        @{ Key = 'temp_peak_c'; Label = 'bench_cmp_temp'; Digits = 1; Unit = ' C'; AllowZero = $false },
+        @{ Key = 'power_peak_w'; Label = 'bench_cmp_power'; Digits = 1; Unit = ' W'; AllowZero = $false }
+    )
+    foreach ($m in $metrics) {
+        $av = Get-ObjectProp $a ([string]$m.Key) 0
+        $bv = Get-ObjectProp $b ([string]$m.Key) 0
+        $aText = Format-BenchValue $av ([int]$m.Digits) ([string]$m.Unit) ([bool]$m.AllowZero)
+        $bText = Format-BenchValue $bv ([int]$m.Digits) ([string]$m.Unit) ([bool]$m.AllowZero)
+        $deltaText = 'N/A'
+        $ad = Convert-InvDouble $av
+        $bd = Convert-InvDouble $bv
+        $validA = ([bool]$m.AllowZero) -or ($ad -gt 0)
+        $validB = ([bool]$m.AllowZero) -or ($bd -gt 0)
+        if ($validA -and $validB) {
+            $deltaText = Format-Delta ($bd - $ad) ([int]$m.Digits)
+            if ([string]$m.Unit) { $deltaText += [string]$m.Unit }
+        }
+        $lines.Add((Format-Text (T 'bench_compare_line') @((T ([string]$m.Label)), $aText, $bText, $deltaText)))
+    }
+    return ($lines -join "`n")
+}
+
+function Update-BenchMetrics($Result) {
+    if (-not $Result) {
+        $script:BenchAvgText.Text = '--'
+        $script:BenchLowText.Text = '--'
+        $script:BenchMinText.Text = '--'
+        $script:BenchP99Text.Text = '--'
+        $script:BenchVramText.Text = '--'
+        $script:BenchTempText.Text = '--'
+        $script:BenchPowerText.Text = '--'
+        $script:BenchFramesText.Text = '--'
+        $script:BenchDetailText.Text = ''
+        $script:BenchSensorNote.Text = T 'bench_sensor_note'
+        $script:BenchRecText.Text = T 'bench_rec_none'
+        $script:BenchApplyRecBtn.IsEnabled = $false
+        $script:BenchRec = @{ Preset = ''; ReasonKey = '' }
+        return
+    }
+    $script:BenchAvgText.Text = Format-BenchValue (Get-ObjectProp $Result 'avg_fps' 0) 1 '' $true
+    $script:BenchLowText.Text = Format-BenchValue (Get-ObjectProp $Result 'low1_fps' 0) 1 '' $true
+    $script:BenchMinText.Text = Format-BenchValue (Get-ObjectProp $Result 'min_fps' 0) 1 '' $true
+    $script:BenchP99Text.Text = Format-BenchValue (Get-ObjectProp $Result 'p99_ms' 0) 2 ' ms' $true
+    $script:BenchVramText.Text = Format-BenchValue (Get-ObjectProp $Result 'vram_peak_mb' 0) 0 ' MB' $false
+    $script:BenchTempText.Text = Format-BenchValue (Get-ObjectProp $Result 'temp_peak_c' 0) 1 ' C' $false
+    $script:BenchPowerText.Text = Format-BenchValue (Get-ObjectProp $Result 'power_peak_w' 0) 1 ' W' $false
+    $frames = [string](Get-ObjectProp $Result 'frames' 0)
+    $seconds = Format-Inv (Get-ObjectProp $Result 'seconds' 0) 1
+    $script:BenchFramesText.Text = Format-Text (T 'bench_frames_value') @($frames, $seconds)
+    $gpuName = [string](Get-ObjectProp $Result 'gpu_name' 'Unknown GPU')
+    $gpuMem = Format-BenchValue (Get-ObjectProp $Result 'gpu_memory_mb' 0) 0 ' MB' $false
+    $driver = [string](Get-ObjectProp $Result 'gpu_driver' '-')
+    if (-not $driver) { $driver = '-' }
+    $fgPct = Format-Inv ((Convert-InvDouble (Get-ObjectProp $Result 'fg_share' 0)) * 100.0) 0
+    $currentPreset = [string](Get-ObjectProp $Result 'preset_current' 'default')
+    $recommended = [string](Get-ObjectProp $Result 'preset_recommended' 'ps5')
+    if (-not $recommended) { $recommended = 'ps5' }
+    $recLabel = Format-PresetLabel $recommended
+    $script:BenchDetailText.Text = Format-Text (T 'bench_detail_format') @($gpuName, $gpuMem, $driver, $fgPct, $currentPreset, $recLabel)
+    $vSrc = [string](Get-ObjectProp $Result 'vram_source' 'N/A')
+    $tSrc = [string](Get-ObjectProp $Result 'temp_source' 'N/A')
+    $pSrc = [string](Get-ObjectProp $Result 'power_source' 'N/A')
+    $script:BenchSensorNote.Text = (T 'bench_sensor_note') + "`n" + (Format-Text (T 'bench_sensor_sources') @($vSrc, $tSrc, $pSrc))
+    $reason = [string](Get-ObjectProp $Result 'reason_key' '')
+    if (-not $reason) { $reason = 'bench_reason_ps5' }
+    $script:BenchRec = @{ Preset = $recommended; ReasonKey = $reason }
+    $script:BenchRecText.Text = (T 'bench_rec_prefix') + ' ' + $recLabel + ' - ' + (T $reason)
+    $script:BenchApplyRecBtn.IsEnabled = ($script:Presets.Contains($recommended) -and ((-not $script:Busy) -or [bool]$script:Bench.Finalized))
+}
+
+function Refresh-BenchmarkUi {
+    if ($script:BenchDurations.Count -eq 0) { $script:BenchDurations = @(30, 60, 90) }
+    $script:BenchDurationIndex = [Math]::Max(0, [Math]::Min($script:BenchDurations.Count - 1, $script:BenchDurationIndex))
+    $script:BenchDurText.Text = Format-Text (T 'bench_dur_value') @($script:BenchDurations[$script:BenchDurationIndex])
+    $script:BenchProgressText.Text = Format-Text (T ([string]$script:BenchProgress.Key)) $script:BenchProgress.Args
+    $script:BenchResults = @()
+    try { $script:BenchResults = @(Load-BenchResults $script:StateDir) } catch { $script:BenchResults = @() }
+    if (-not $script:BenchSelectionInit -and $script:BenchResults.Count -gt 0) {
+        $script:BenchIndexA = $script:BenchResults.Count - 1
+        if ($script:BenchResults.Count -ge 2) { $script:BenchIndexB = $script:BenchResults.Count - 2 } else { $script:BenchIndexB = $script:BenchIndexA }
+        $script:BenchSelectionInit = $true
+    }
+    if ($script:BenchResults.Count -eq 0) {
+        $script:BenchIndexA = 0
+        $script:BenchIndexB = 0
+        $script:BenchSavedCountText.Text = T 'bench_saved_none'
+        $script:BenchSelAText.Text = T 'bench_none'
+        $script:BenchSelBText.Text = T 'bench_none'
+        $script:BenchCompareText.Text = T 'bench_compare_same'
+        Update-BenchMetrics $null
+        return
+    }
+    $script:BenchIndexA = [Math]::Max(0, [Math]::Min($script:BenchResults.Count - 1, $script:BenchIndexA))
+    $script:BenchIndexB = [Math]::Max(0, [Math]::Min($script:BenchResults.Count - 1, $script:BenchIndexB))
+    $script:BenchSavedCountText.Text = Format-Text (T 'bench_saved_count') @($script:BenchResults.Count, (Get-BenchmarkDir $script:StateDir))
+    $script:BenchSelAText.Text = Format-BenchResultLabel $script:BenchResults[$script:BenchIndexA] $script:BenchIndexA
+    $script:BenchSelBText.Text = Format-BenchResultLabel $script:BenchResults[$script:BenchIndexB] $script:BenchIndexB
+    $script:BenchCompareText.Text = Get-BenchComparisonText
+    Update-BenchMetrics $script:BenchResults[$script:BenchIndexA]
+}
+
+function Start-Benchmark {
+    if ($script:Busy -or $script:ActiveProcess) { Set-Status (T 'status_wait'); return }
+    if (-not (Test-GameFolder $script:GameDir)) {
+        Set-Status (T 'status_no_game')
+        Add-Log (T 'status_no_game')
+        return
+    }
+    $running = Get-Process -Name 'victory-amd', 'game_scarlett_master' -ErrorAction SilentlyContinue
+    if ($running) {
+        Set-Status (T 'status_game_running')
+        Add-Log (T 'status_game_running')
+        return
+    }
+    $benchDir = Get-BenchmarkDir $script:StateDir
+    New-Item -ItemType Directory -Force -Path $benchDir | Out-Null
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    $csv = Join-Path $benchDir ('bench-' + $stamp + '.frames.csv')
+    if (Test-Path -LiteralPath $csv -PathType Leaf) { Remove-Item -LiteralPath $csv -Force }
+    $script:Bench = @{
+        Active = $true; Finalized = $false; Csv = $csv; StartedAt = (Get-Date);
+        PeakVramMB = 0.0; VramSumMB = 0.0; VramSamples = 0; VramSource = 'N/A';
+        PeakTempC = 0.0; TempSource = 'N/A'; PeakPowerW = 0.0; PowerSource = 'N/A'; LastSample = $null
+    }
+    $oldEnv = [Environment]::GetEnvironmentVariable('BOGDY_FRAME_CSV', 'Process')
+    [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $csv, 'Process')
+    $started = $false
+    try { $started = Start-ToolProcess 'benchmark' }
+    finally {
+        if ($null -eq $oldEnv) { [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $null, 'Process') }
+        else { [Environment]::SetEnvironmentVariable('BOGDY_FRAME_CSV', $oldEnv, 'Process') }
+    }
+    if (-not $started) {
+        $script:Bench.Active = $false
+        Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_start'))
+        return
+    }
+    Set-BenchProgress 'bench_status_waiting_world'
+    if ($script:BenchTimer) { $script:BenchTimer.Start() }
+    Add-Log (Format-Text (T 'bench_log_started') @($csv))
+    Set-Status (T 'status_benchmark_started')
+}
+
+function Update-BenchmarkTimer {
+    if (-not $script:Bench.Active) {
+        if ($script:BenchTimer) { $script:BenchTimer.Stop() }
+        return
+    }
+    $now = Get-Date
+    if ($null -eq $script:Bench.LastSample -or ($now - $script:Bench.LastSample).TotalSeconds -ge 3) {
+        $script:Bench.LastSample = $now
+        try {
+            $sample = Get-SensorSample
+            if ($null -ne $sample.VramMB) {
+                $v = [double]$sample.VramMB
+                if ($v -gt [double]$script:Bench.PeakVramMB) { $script:Bench.PeakVramMB = $v }
+                $script:Bench.VramSumMB = [double]$script:Bench.VramSumMB + $v
+                $script:Bench.VramSamples = [int]$script:Bench.VramSamples + 1
+                $script:Bench.VramSource = [string]$sample.VramSource
+            }
+            if ($null -ne $sample.TempC) {
+                $t = [double]$sample.TempC
+                if ($t -gt [double]$script:Bench.PeakTempC) {
+                    $script:Bench.PeakTempC = $t
+                    $script:Bench.TempSource = [string]$sample.TempSource
+                }
+            }
+            if ($null -ne $sample.PowerW) {
+                $p = [double]$sample.PowerW
+                if ($p -gt [double]$script:Bench.PeakPowerW) {
+                    $script:Bench.PeakPowerW = $p
+                    $script:Bench.PowerSource = [string]$sample.PowerSource
+                }
+            }
+        } catch { }
+    }
+    $rows = @()
+    try { $rows = @(Read-FrameCsv ([string]$script:Bench.Csv)) } catch { $rows = @() }
+    $worldRows = @($rows | Where-Object { $_.InWorld })
+    if ($worldRows.Count -eq 0) {
+        Set-BenchProgress 'bench_status_waiting_world'
+        return
+    }
+    $startUs = [double]$worldRows[0].TUs
+    $lastUs = [double]$worldRows[$worldRows.Count - 1].TUs
+    $elapsed = ($lastUs - $startUs) / 1000000.0
+    $duration = [double]$script:BenchDurations[$script:BenchDurationIndex]
+    if ($elapsed -ge $duration) {
+        Complete-Benchmark $null
+        return
+    }
+    Set-BenchProgress 'bench_status_running' @((Format-Inv $elapsed 1), [string]$duration)
+}
+
+function Complete-Benchmark([object]$ExitCode = $null) {
+    if (-not $script:Bench.Active -or $script:Bench.Finalized) {
+        if ($script:BenchTimer) { $script:BenchTimer.Stop() }
+        return
+    }
+    $script:Bench.Finalized = $true
+    $script:Bench.Active = $false
+    if ($script:BenchTimer) { $script:BenchTimer.Stop() }
+    $duration = [double]$script:BenchDurations[$script:BenchDurationIndex]
+    $csv = [string]$script:Bench.Csv
+    $allRows = @()
+    try { $allRows = @(Read-FrameCsv $csv) } catch { $allRows = @() }
+    $worldRows = @($allRows | Where-Object { $_.InWorld })
+    $stats = $null
+    if ($allRows.Count -gt 0 -and $worldRows.Count -gt 0) {
+        try { $stats = Get-CsvBenchmarkStats $csv $duration $true } catch { $stats = $null }
+    }
+    if (-not $stats) {
+        if ($allRows.Count -eq 0) { Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_no_frames')) }
+        elseif ($worldRows.Count -eq 0) { Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_no_world')) }
+        else { Set-BenchProgress 'bench_status_incomplete' @((T 'bench_incomplete_too_short')) }
+        $msg = $script:BenchProgressText.Text
+        Add-Log $msg
+        Set-Status $msg
+        if ($script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
+            $script:Window.WindowState = [System.Windows.WindowState]::Normal
+            $script:Window.Activate() | Out-Null
+        }
+        return
+    }
+    $gpu = Get-GpuInfo
+    $pc = 'default'
+    try {
+        $vals = Read-IniValues $script:SettingsPath
+        if ($vals.ContainsKey('ray_tracing') -and $vals['ray_tracing']) { $pc = [string]$vals['ray_tracing'] }
+    } catch { }
+    $rec = Get-PresetRecommendation $stats ([double]$script:Bench.PeakVramMB) ([double]$script:Bench.PeakTempC) ([double]$gpu.MemoryMB)
+    $avgVram = 0.0
+    if ([int]$script:Bench.VramSamples -gt 0) { $avgVram = [Math]::Round(([double]$script:Bench.VramSumMB / [int]$script:Bench.VramSamples), 1) }
+    $result = [ordered]@{
+        id = (Get-Date -Format 'yyyyMMdd-HHmmss-fff'); date = (Get-Date).ToString('o'); duration_s = $duration;
+        avg_fps = $stats.AvgFps; low1_fps = $stats.Low1Fps; low01_fps = $stats.Low01Fps; min_fps = $stats.MinFps;
+        p99_ms = $stats.P99Ms; max_frame_ms = $stats.MaxFrameMs; seconds = $stats.Seconds; frames = $stats.Frames; fg_share = $stats.FgShare;
+        vram_peak_mb = [Math]::Round([double]$script:Bench.PeakVramMB, 1); vram_avg_mb = $avgVram; vram_source = [string]$script:Bench.VramSource;
+        temp_peak_c = [Math]::Round([double]$script:Bench.PeakTempC, 1); temp_source = [string]$script:Bench.TempSource;
+        power_peak_w = [Math]::Round([double]$script:Bench.PeakPowerW, 1); power_source = [string]$script:Bench.PowerSource;
+        gpu_name = [string]$gpu.Name; gpu_driver = [string]$gpu.Driver; gpu_memory_mb = [int]$gpu.MemoryMB;
+        preset_current = $pc; preset_recommended = [string]$rec.Preset; reason_key = [string]$rec.ReasonKey;
+        settings = (Get-CurrentSettingsSummary); csv = [IO.Path]::GetFileName($csv); exit_code = $ExitCode
+    }
+    $existing = @()
+    try { $existing = @(Load-BenchResults $script:StateDir) } catch { $existing = @() }
+    $list = New-Object System.Collections.Generic.List[object]
+    foreach ($item in $existing) { $list.Add($item) }
+    $list.Add($result)
+    $array = $list.ToArray()
+    if ($array.Count -gt 40) { $array = $array[($array.Count - 40)..($array.Count - 1)] }
+    try {
+        Save-BenchResults $script:StateDir $array
+        $script:BenchSelectionInit = $true
+        $script:BenchResults = @(Load-BenchResults $script:StateDir)
+        $script:BenchIndexA = $script:BenchResults.Count - 1
+        if ($script:BenchResults.Count -ge 2) { $script:BenchIndexB = $script:BenchResults.Count - 2 } else { $script:BenchIndexB = $script:BenchIndexA }
+        $avgText = Format-Inv $stats.AvgFps 1
+        $lowText = Format-Inv $stats.Low1Fps 1
+        Set-BenchProgress 'bench_status_done' @($avgText, $lowText)
+        Add-Log (Format-Text (T 'bench_log_saved') @([string]$rec.Preset, $avgText, $lowText))
+        Refresh-BenchmarkUi
+        Set-Status (Format-Text (T 'bench_status_done') @($avgText, $lowText))
+    } catch {
+        Set-BenchProgress 'bench_status_incomplete' @($_.Exception.Message)
+        Add-Log $script:BenchProgressText.Text
+        Set-Status $script:BenchProgressText.Text
+    }
+    if ($script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
+        $script:Window.WindowState = [System.Windows.WindowState]::Normal
+        $script:Window.Activate() | Out-Null
+    }
+}
+
+function Refresh-RecoveryUi {
+    Ensure-ZipTypes
+    $script:RecBackupInfo.Text = Format-Text (T 'rec_backup_info') @((Get-DataDirectory $script:LocalAppData), (Get-CacheDirectory $script:LocalAppData))
+    $script:RecCrashInfo.Text = Format-Text (T 'rec_crash_info') @((Get-LogsDirectory $script:LocalAppData))
+    $backupRoot = Join-Path $script:StateDir 'recovery\backups'
+    $script:RecBackups = @()
+    if (Test-Path -LiteralPath $backupRoot -PathType Container) {
+        $script:RecBackups = @(Get-ChildItem -LiteralPath $backupRoot -Filter 'recovery-*.zip' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+    }
+    if ($script:RecBackups.Count -eq 0) {
+        $script:RecIndex = 0
+        $script:RecNameText.Text = T 'no_backups'
+        $script:RecBackupDetails.Text = T 'rec_no_backups'
+        $script:RecRestoreBtn.IsEnabled = $false
+    } else {
+        if ($script:RecIndex -ge $script:RecBackups.Count) { $script:RecIndex = 0 }
+        if ($script:RecIndex -lt 0) { $script:RecIndex = $script:RecBackups.Count - 1 }
+        $file = $script:RecBackups[$script:RecIndex]
+        $script:RecNameText.Text = $file.Name
+        $info = Get-RecoveryBackupInfo $file.FullName
+        $size = Format-Inv ([double]$file.Length / 1MB) 2
+        if ($info) {
+            $script:RecBackupDetails.Text = Format-Text (T 'rec_backup_details') @((Format-ShortDate ([string](Get-ObjectProp $info 'created' ''))), [string](Get-ObjectProp $info 'version' '-'), [string](Get-ObjectProp $info 'data_files' 0), [string](Get-ObjectProp $info 'cache_files' 0), $size, $file.Name)
+        } else {
+            $script:RecBackupDetails.Text = (T 'rec_backup_no_manifest') + "`n" + (Format-Text (T 'rec_backup_details_short') @($size, $file.Name))
+        }
+        $script:RecRestoreBtn.IsEnabled = (-not $script:Busy)
+    }
+    if ($script:LastCrash -and $script:LastReport) {
+        $details = New-Object System.Collections.Generic.List[string]
+        $details.Add((Format-Text (T 'rec_crash_report') @([string]$script:LastReport)))
+        $exit = Get-ObjectProp $script:LastCrash 'ExitCode' $null
+        $hex = [string](Get-ObjectProp $script:LastCrash 'ExitHex' '')
+        if ($null -ne $exit) { $details.Add((T 'rec_crash_exit') + ' ' + [string]$exit + ' ' + $hex) }
+        $logPath = [string](Get-ObjectProp $script:LastCrash 'LogPath' '')
+        if ($logPath) { $details.Add((T 'rec_crash_log') + ' ' + $logPath) }
+        $markers = @(Get-ObjectProp $script:LastCrash 'Markers' @())
+        foreach ($m in $markers) { if ($m) { $details.Add('  - ' + [string]$m) } }
+        $script:RecCrashDetails.Text = ($details -join "`n")
+    } else {
+        $script:RecCrashDetails.Text = T 'rec_crash_none'
+    }
+    $healthy = $null
+    try { $healthy = Get-HealthyInfo $script:StateDir } catch { $healthy = $null }
+    if ($healthy) {
+        $script:RecHealthyInfo.Text = Format-Text (T 'rec_healthy_info') @([string](Get-ObjectProp $healthy 'version' '-'), (Format-ShortDate ([string](Get-ObjectProp $healthy 'created' ''))), [string](Get-ObjectProp $healthy 'copied' 0))
+        $script:RecRollbackBtn.IsEnabled = (-not $script:Busy)
+    } else {
+        $script:RecHealthyInfo.Text = T 'rec_healthy_none'
+        $script:RecRollbackBtn.IsEnabled = $false
+    }
+    $script:RecCreateBtn.IsEnabled = (-not $script:Busy)
+    $script:RecScanBtn.IsEnabled = (-not $script:Busy)
+    $script:RecOpenReportBtn.IsEnabled = $true
+    $script:RecSaveHealthyBtn.IsEnabled = (-not $script:Busy)
+}
+
+function New-RecoveryBackupUi {
+    try {
+        $res = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) (Get-CacheDirectory $script:LocalAppData) (Join-Path $script:StateDir 'recovery\backups') $script:VersionLabel
+        $script:RecIndex = 0
+        Refresh-RecoveryUi
+        $msg = Format-Text (T 'rec_backup_created') @([IO.Path]::GetFileName([string]$res.Path), [string]$res.DataFiles, [string]$res.CacheFiles)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Set-Status $msg
+    } catch {
+        $msg = Format-Text (T 'status_error') @($_.Exception.Message)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Set-Status $msg
+    }
+}
+
+function Restore-RecoveryBackupUi {
+    if ($script:RecBackups.Count -eq 0) {
+        $script:RecStatusText.Text = T 'rec_no_backups'
+        Set-Status (T 'rec_no_backups')
+        return
+    }
+    $chosen = $script:RecBackups[$script:RecIndex].FullName
+    try {
+        $res = Restore-RecoveryBackup $chosen (Get-DataDirectory $script:LocalAppData) (Get-CacheDirectory $script:LocalAppData)
+        $msg = Format-Text (T 'rec_backup_restored') @([IO.Path]::GetFileName($chosen), [string](Get-ObjectProp $res 'Restored' 0))
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Load-UiFromSettings
+        Refresh-Backups
+        Refresh-RecoveryUi
+        Set-Status $msg
+    } catch {
+        $msg = Format-Text (T 'status_error') @($_.Exception.Message)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Set-Status $msg
+    }
+}
+
+function Scan-CrashUi([datetime]$Since = ([datetime]::MinValue), $ExitCode = $null, [bool]$Silent = $false) {
+    try {
+        $found = Invoke-CrashScan $Since $ExitCode
+        if ($found) {
+            $script:LastCrash = $found.Crash
+            $script:LastReport = [string]$found.Report
+            $msg = Format-Text (T 'status_crash_report') @([string]$found.Report)
+            $script:RecStatusText.Text = $msg
+            Add-Log (Format-Text (T 'log_crash_report') @([string]$found.Report))
+            if (-not $Silent) { Set-Status $msg }
+        } elseif (-not $Silent) {
+            $script:RecStatusText.Text = T 'rec_crash_none'
+            Set-Status (T 'rec_crash_none')
+        }
+        Refresh-RecoveryUi
+        return $found
+    } catch {
+        if (-not $Silent) {
+            $msg = Format-Text (T 'status_error') @($_.Exception.Message)
+            $script:RecStatusText.Text = $msg
+            Add-Log $msg
+            Set-Status $msg
+        }
+        return $null
+    }
+}
+
+function Save-HealthyUi {
+    try {
+        $manifest = Save-HealthySnapshot $script:BuildRoot $script:StateDir $script:VersionLabel
+        $msg = Format-Text (T 'rec_healthy_saved') @([string](Get-ObjectProp $manifest 'copied' 0), $script:VersionLabel)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Set-Status $msg
+        Refresh-RecoveryUi
+    } catch {
+        $msg = Format-Text (T 'status_error') @($_.Exception.Message)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Set-Status $msg
+    }
+}
+
+function Rollback-HealthyUi {
+    try {
+        $pre = Restore-HealthySnapshot $script:BuildRoot $script:StateDir
+        $msg = Format-Text (T 'rec_healthy_rolled') @([string]$pre)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        try { Load-UiFromSettings } catch { }
+        Refresh-Backups
+        Refresh-RecoveryUi
+        Set-Status $msg
+    } catch {
+        $msg = Format-Text (T 'status_error') @($_.Exception.Message)
+        $script:RecStatusText.Text = $msg
+        Add-Log $msg
+        Set-Status $msg
+    }
+}
+
+function Set-UpdateStatus([string]$Key, [object[]]$Values = @()) {
+    $script:UpdStatus = @{ Key = $Key; Args = $Values }
+    if ($Key) { $script:UpdStatusText.Text = Format-Text (T $Key) $Values } else { $script:UpdStatusText.Text = '' }
+}
+
+function Refresh-UpdateUi {
+    $cur = Get-CurrentReleaseInfo $script:BuildRoot
+    $script:UpdRepoText.Text = Format-Text (T 'upd_repo_text') @($script:GitHubRepo)
+    $commit = [string]$cur.Commit
+    if (-not $commit) { $commit = '-' }
+    $zip = [string]$cur.Zip
+    if (-not $zip) { $zip = '-' }
+    $sha = [string]$cur.Sha256
+    if (-not $sha) { $sha = '-' }
+    $script:UpdCurrentText.Text = Format-Text (T 'upd_current_format') @([string]$cur.Version, [string]$cur.Tag, $commit, $zip, $sha)
+    if ($script:UpdStatus.Key) { $script:UpdStatusText.Text = Format-Text (T ([string]$script:UpdStatus.Key)) $script:UpdStatus.Args }
+    else { $script:UpdStatusText.Text = '' }
+    if ($script:UpdRelease) {
+        $r = $script:UpdRelease
+        $assetName = [string]$r.AssetName
+        if (-not $assetName) { $assetName = '-' }
+        $sizeText = '-'
+        if ([int64]$r.AssetSize -gt 0) { $sizeText = Format-Inv ([double]$r.AssetSize / 1MB) 2 }
+        $shaText = [string]$r.Sha256
+        if (-not $shaText) { $shaText = '-' }
+        $script:UpdLatestText.Text = Format-Text (T 'upd_latest_format') @([string]$r.Tag, [string]$r.Name, (Format-ShortDate ([string]$r.Published)), $assetName, $sizeText, $shaText, [string]$r.HtmlUrl)
+    } else {
+        $script:UpdLatestText.Text = T 'upd_latest_unknown'
+    }
+    if (-not $script:UpdDownloadBusy) { $script:UpdProgressText.Text = '' }
+    $script:UpdCheckBtn.IsEnabled = (-not $script:UpdDownloadBusy)
+    $script:UpdOpenReleaseBtn.IsEnabled = ($null -ne $script:UpdRelease)
+    $script:UpdDownloadBtn.IsEnabled = ((-not $script:UpdDownloadBusy) -and ($null -ne $script:UpdRelease) -and [bool]$script:UpdRelease.AssetUrl)
+    $script:UpdOpenFolderBtn.IsEnabled = (-not $script:UpdDownloadBusy)
+}
+
+function Check-Updates {
+    $cur = Get-CurrentReleaseInfo $script:BuildRoot
+    Set-UpdateStatus 'upd_status_checking'
+    try {
+        try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+        $headers = @{ 'User-Agent' = 'cyberpunk-rdna2-launcher'; 'Accept' = 'application/vnd.github+json' }
+        $releases = @(Invoke-RestMethod -Uri $script:ReleaseApiUrl -Headers $headers -TimeoutSec 20 -ErrorAction Stop)
+    } catch {
+        $script:UpdChecked = $true
+        Set-UpdateStatus 'upd_status_error' @($_.Exception.Message)
+        return
+    }
+    $best = $null
+    $bestNum = -1
+    foreach ($rel in $releases) {
+        if ($null -eq $rel) { continue }
+        if ([bool](Get-ObjectProp $rel 'draft' $false)) { continue }
+        $tag = [string](Get-ObjectProp $rel 'tag_name' '')
+        $num = Get-ReleaseCoreNumber $tag
+        if ($null -eq $best -or $num -gt $bestNum) {
+            $best = $rel
+            $bestNum = $num
+        } elseif ($num -eq $bestNum) {
+            $prevDate = [string](Get-ObjectProp $best 'published_at' '')
+            $thisDate = [string](Get-ObjectProp $rel 'published_at' '')
+            if ($thisDate -gt $prevDate) { $best = $rel }
+        }
+    }
+    $script:UpdChecked = $true
+    if (-not $best) {
+        $script:UpdRelease = $null
+        Set-UpdateStatus 'upd_status_no_release' @($script:GitHubRepo)
+        Refresh-UpdateUi
+        return
+    }
+    $tag = [string](Get-ObjectProp $best 'tag_name' '')
+    $assets = @(Get-ObjectProp $best 'assets' @())
+    $zipAsset = $null
+    $zips = @($assets | Where-Object { ([string](Get-ObjectProp $_ 'name' '')) -match '\.zip$' -and ([string](Get-ObjectProp $_ 'name' '')) -notmatch 'source' })
+    if ($bestNum -gt 0) {
+        $zipAsset = $zips | Where-Object { ([string](Get-ObjectProp $_ 'name' '')) -match ('core-?' + [string]$bestNum) } | Select-Object -First 1
+    }
+    if (-not $zipAsset) { $zipAsset = $zips | Sort-Object { [int64](Get-ObjectProp $_ 'size' 0) } -Descending | Select-Object -First 1 }
+    $sha = ''
+    if ($zipAsset) {
+        $digest = [string](Get-ObjectProp $zipAsset 'digest' '')
+        if ($digest) { $sha = ($digest -replace '^sha256:', '').ToLowerInvariant() }
+    }
+    $sumsAsset = $assets | Where-Object { [string](Get-ObjectProp $_ 'name' '') -eq 'SHA256SUMS.txt' } | Select-Object -First 1
+    $script:UpdRelease = @{
+        Tag = $tag
+        Name = [string](Get-ObjectProp $best 'name' $tag)
+        Published = [string](Get-ObjectProp $best 'published_at' '')
+        HtmlUrl = [string](Get-ObjectProp $best 'html_url' $script:ReleasesUrl)
+        Prerelease = [bool](Get-ObjectProp $best 'prerelease' $false)
+        AssetName = $(if ($zipAsset) { [string](Get-ObjectProp $zipAsset 'name' '') } else { '' })
+        AssetSize = $(if ($zipAsset) { [int64](Get-ObjectProp $zipAsset 'size' 0) } else { [int64]0 })
+        AssetUrl = $(if ($zipAsset) { [string](Get-ObjectProp $zipAsset 'browser_download_url' '') } else { '' })
+        Sha256 = $sha
+        SumsUrl = $(if ($sumsAsset) { [string](Get-ObjectProp $sumsAsset 'browser_download_url' '') } else { '' })
+        Relation = (Compare-ReleaseTags ([string]$cur.Tag) $tag)
+    }
+    $relation = [string]$script:UpdRelease.Relation
+    if ($relation -eq 'update') { Set-UpdateStatus 'upd_status_available' @($tag, [string]$cur.Tag) }
+    elseif ($relation -eq 'newer') { Set-UpdateStatus 'upd_status_newer' @([string]$cur.Tag, $tag) }
+    elseif ($relation -eq 'different') { Set-UpdateStatus 'upd_status_different' @($tag, [string]$cur.Tag) }
+    else { Set-UpdateStatus 'upd_status_latest' @($tag) }
+    Add-Log (Format-Text (T 'log_update_check') @($tag))
+    Refresh-UpdateUi
+}
+
+function Start-UpdateDownload {
+    if ($script:UpdDownloadBusy) { return }
+    if (-not $script:UpdRelease -or -not $script:UpdRelease.AssetUrl) {
+        Set-UpdateStatus 'upd_need_check'
+        return
+    }
+    $destDir = Join-Path $script:StateDir 'updates'
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    $assetName = [IO.Path]::GetFileName([string]$script:UpdRelease.AssetName)
+    if (-not $assetName) { Set-UpdateStatus 'upd_need_check'; return }
+    $dest = Join-Path $destDir $assetName
+    if (Test-Path -LiteralPath $dest -PathType Leaf) { Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue }
+    $url = [string]$script:UpdRelease.AssetUrl
+    $sha = [string]$script:UpdRelease.Sha256
+    $sumsUrl = [string]$script:UpdRelease.SumsUrl
+    $script:UpdDest = $dest
+    $script:UpdAssetSize = [int64]$script:UpdRelease.AssetSize
+    $script:UpdAssetName = $assetName
+    $script:UpdDownloadBusy = $true
+    try {
+        $script:UpdJob = Start-Job -ScriptBlock {
+            param($DownloadUrl, $Target, $ExpectedSha, $Sums, $Name)
+            $ErrorActionPreference = 'Stop'
+            try {
+                $ProgressPreference = 'SilentlyContinue'
+                try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
+                Invoke-WebRequest -Uri $DownloadUrl -OutFile $Target -UseBasicParsing -Headers @{ 'User-Agent' = 'cyberpunk-rdna2-launcher' }
+                $actual = (Get-FileHash -LiteralPath $Target -Algorithm SHA256).Hash.ToLowerInvariant()
+                $expected = $ExpectedSha
+                if (-not $expected -and $Sums) {
+                    try {
+                        $txt = (Invoke-WebRequest -Uri $Sums -UseBasicParsing -Headers @{ 'User-Agent' = 'cyberpunk-rdna2-launcher' }).Content
+                        if ($txt -is [byte[]]) { $txt = [Text.Encoding]::UTF8.GetString($txt) }
+                        foreach ($line in ([string]$txt -split "`n")) {
+                            if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$') {
+                                if ($Matches[2].Trim() -eq $Name) { $expected = $Matches[1].ToLowerInvariant(); break }
+                            }
+                        }
+                    } catch { }
+                }
+                return (@{ Ok = $true; Actual = $actual; Expected = $expected } | ConvertTo-Json -Compress)
+            } catch {
+                return (@{ Ok = $false; Error = $_.Exception.Message } | ConvertTo-Json -Compress)
+            }
+        } -ArgumentList $url, $dest, $sha, $sumsUrl, $assetName
+    } catch {
+        $script:UpdDownloadBusy = $false
+        Set-UpdateStatus 'upd_download_failed' @($_.Exception.Message)
+        return
+    }
+    if ($script:UpdTimer) { $script:UpdTimer.Start() }
+    Refresh-UpdateUi
+    Set-UpdateStatus 'upd_downloading' @($assetName, '0', '0.0', (Format-Inv ([double]$script:UpdAssetSize / 1MB) 1))
+    $script:UpdProgressText.Text = Format-Text (T 'upd_downloading') @($assetName, '0', '0.0', (Format-Inv ([double]$script:UpdAssetSize / 1MB) 1))
+}
+
+function Update-UpdateDownload {
+    if (-not $script:UpdJob) {
+        if ($script:UpdTimer) { $script:UpdTimer.Stop() }
+        return
+    }
+    $job = $script:UpdJob
+    $got = [int64]0
+    if ($script:UpdDest -and (Test-Path -LiteralPath $script:UpdDest -PathType Leaf)) {
+        try { $got = (Get-Item -LiteralPath $script:UpdDest).Length } catch { }
+    }
+    $size = [int64]$script:UpdAssetSize
+    $sizeMb = Format-Inv ([double]$size / 1MB) 1
+    $state = [string]$job.State
+    if ($state -eq 'Running' -or $state -eq 'NotStarted' -or $state -eq 'Waiting') {
+        $pct = 0.0
+        if ($size -gt 0) { $pct = [Math]::Min(99.0, $got * 100.0 / $size) }
+        $script:UpdProgressText.Text = Format-Text (T 'upd_downloading') @($script:UpdAssetName, (Format-Inv $pct 0), (Format-Inv ([double]$got / 1MB) 1), $sizeMb)
+        return
+    }
+    $resultText = ''
+    try { $resultText = [string](Receive-Job -Job $job -ErrorAction SilentlyContinue | Select-Object -Last 1) } catch { }
+    try { Remove-Job -Job $job -Force -ErrorAction SilentlyContinue } catch { }
+    $script:UpdJob = $null
+    if ($script:UpdTimer) { $script:UpdTimer.Stop() }
+    $script:UpdDownloadBusy = $false
+    $obj = $null
+    if ($resultText) { try { $obj = $resultText | ConvertFrom-Json } catch { $obj = $null } }
+    $destName = [IO.Path]::GetFileName([string]$script:UpdDest)
+    if (-not $obj -or -not [bool](Get-ObjectProp $obj 'Ok' $false)) {
+        $err = [string](Get-ObjectProp $obj 'Error' (T 'upd_download_unknown_error'))
+        Set-UpdateStatus 'upd_download_failed' @($err)
+        Add-Log (Format-Text (T 'log_update_failed') @($err))
+        Refresh-UpdateUi
+        $script:UpdProgressText.Text = Format-Text (T 'upd_download_failed') @($err)
+        return
+    }
+    $actual = [string](Get-ObjectProp $obj 'Actual' '')
+    $expected = [string](Get-ObjectProp $obj 'Expected' '')
+    if ($expected) {
+        if ($actual -eq $expected) {
+            Set-UpdateStatus 'upd_download_done' @($destName)
+            Add-Log (Format-Text (T 'log_update_verified') @($destName, $actual))
+        } else {
+            Set-UpdateStatus 'upd_download_mismatch' @($destName, $actual, $expected)
+            Add-Log (Format-Text (T 'log_update_failed') @('sha256 mismatch'))
+        }
+    } else {
+        Set-UpdateStatus 'upd_download_done_unverified' @($destName)
+        Add-Log (Format-Text (T 'log_update_downloaded') @($destName))
+    }
+    Refresh-UpdateUi
+    $script:UpdProgressText.Text = Format-Text (T ([string]$script:UpdStatus.Key)) $script:UpdStatus.Args
+}
+
 function Update-BackgroundAnimation {
     $script:AnimTick++
     $phase = $script:AnimTick * 0.045
@@ -1241,11 +3138,20 @@ function Initialize-Background {
 }
 
 function Set-Busy([bool]$Busy) {
+    $script:Busy = $Busy
     foreach ($ctrl in @($script:ApplyBtn, $script:PrepareBtn, $script:RunBtn, $script:BackupBtn, $script:RestoreBtn, $script:DetectBtn, $script:BrowseBtn,
-        $script:PresetSeriesSBtn, $script:PresetPS5Btn, $script:PresetPS5ProBtn, $script:BackupPrevBtn, $script:BackupNextBtn)) {
+        $script:PresetSeriesSBtn, $script:PresetPS5Btn, $script:PresetPS5ProBtn, $script:BackupPrevBtn, $script:BackupNextBtn,
+        $script:BenchStartBtn, $script:BenchDurPrevBtn, $script:BenchDurNextBtn, $script:BenchPrevABtn, $script:BenchNextABtn, $script:BenchPrevBBtn, $script:BenchNextBBtn,
+        $script:RecCreateBtn, $script:RecRestoreBtn, $script:RecPrevBtn, $script:RecNextBtn, $script:RecScanBtn, $script:RecSaveHealthyBtn, $script:RecRollbackBtn)) {
         $ctrl.IsEnabled = -not $Busy
     }
-    if (-not $Busy) { $script:RestoreBtn.IsEnabled = ($script:Backups.Count -gt 0) }
+    if (-not $Busy) {
+        $script:RestoreBtn.IsEnabled = ($script:Backups.Count -gt 0)
+        Refresh-BenchmarkUi
+        Refresh-RecoveryUi
+    } else {
+        $script:BenchApplyRecBtn.IsEnabled = $false
+    }
 }
 
 function Read-NewProcessText([string]$Path, [string]$Which) {
@@ -1269,36 +3175,40 @@ function Read-NewProcessText([string]$Path, [string]$Which) {
 function Start-ToolProcess([string]$Mode) {
     if ($script:ActiveProcess) {
         Set-Status (T 'status_wait')
-        return
+        return $false
     }
     if (-not (Test-GameFolder $script:GameDir)) {
         Set-Status (T 'status_no_game')
         Add-Log (T 'status_no_game')
-        return
+        return $false
     }
-    if ($Mode -eq 'run') {
+    if ($Mode -eq 'run' -or $Mode -eq 'benchmark') {
         $running = Get-Process -Name 'victory-amd', 'game_scarlett_master' -ErrorAction SilentlyContinue
         if ($running) {
             Set-Status (T 'status_game_running')
             Add-Log (T 'status_game_running')
-            return
+            return $false
         }
     }
-    $tool = if ($Mode -eq 'prepare') { 'PREPARE_AMD.ps1' } else { 'PLAY_AMD.ps1' }
+    $isPrepare = ($Mode -eq 'prepare')
+    $isBench = ($Mode -eq 'benchmark')
+    $tool = if ($isPrepare) { 'PREPARE_AMD.ps1' } else { 'PLAY_AMD.ps1' }
     $scriptPath = Join-Path $script:BuildRoot ('scripts\' + $tool)
     if (-not (Test-Path -LiteralPath $scriptPath -PathType Leaf)) {
         $msg = ((T 'status_error') -f ("Missing script: " + $scriptPath))
         Set-Status $msg
         Add-Log $msg
-        return
+        return $false
     }
-    Add-Log $(if ($Mode -eq 'prepare') { T 'log_prepare' } else { T 'log_run' })
-    Set-Status $(if ($Mode -eq 'prepare') { T 'status_prepare_started' } else { T 'status_run_started' })
+    $logKey = if ($isPrepare) { 'log_prepare' } elseif ($isBench) { 'log_benchmark_launch' } else { 'log_run' }
+    $statusKey = if ($isPrepare) { 'status_prepare_started' } elseif ($isBench) { 'status_benchmark_launching' } else { 'status_run_started' }
+    Add-Log (T $logKey)
+    Set-Status (T $statusKey)
     $pwsh = Ensure-PwshPath $script:BuildRoot
     if (-not $pwsh) {
         Set-Status (T 'status_pwsh_missing')
         Add-Log (T 'status_pwsh_missing')
-        return
+        return $false
     }
     $logDir = Join-Path $script:StateDir 'logs'
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -1312,19 +3222,21 @@ function Start-ToolProcess([string]$Mode) {
         $msg = ((T 'status_prepare_failed') + ' ' + $_.Exception.Message)
         Set-Status $msg
         Add-Log $msg
-        return
+        return $false
     }
     $script:ActiveProcess = $proc
     $script:ActiveMode = $Mode
+    $script:ActiveStartedAt = Get-Date
     $script:OutOffset = 0
     $script:ErrOffset = 0
     $script:ActiveOut = $out
     $script:ActiveErr = $err
     Set-Busy $true
     $script:ProcTimer.Start()
-    if ($Mode -eq 'run') {
+    if ($Mode -eq 'run' -or $Mode -eq 'benchmark') {
         $script:Window.WindowState = [System.Windows.WindowState]::Minimized
     }
+    return $true
 }
 
 function Update-ProcessWatch {
@@ -1333,28 +3245,39 @@ function Update-ProcessWatch {
     if ($txt) { Add-Log $txt }
     $errTxt = Read-NewProcessText $script:ActiveErr 'err'
     if ($errTxt) { Add-Log $errTxt }
-    if ($script:ActiveProcess.HasExited) {
-        $code = $script:ActiveProcess.ExitCode
-        $txt = Read-NewProcessText $script:ActiveOut 'out'
-        if ($txt) { Add-Log $txt }
-        $errTxt = Read-NewProcessText $script:ActiveErr 'err'
-        if ($errTxt) { Add-Log $errTxt }
-        $mode = $script:ActiveMode
-        $script:ActiveProcess = $null
-        $script:ActiveMode = ''
-        $script:ProcTimer.Stop()
-        Add-Log ((T 'log_process_exit') -f $code)
-        if ($code -eq 0) {
-            if ($mode -eq 'prepare') { Set-Status ((T 'status_prepare_done') -f $code) }
+    if (-not $script:ActiveProcess.HasExited) { return }
+    $code = $script:ActiveProcess.ExitCode
+    $txt = Read-NewProcessText $script:ActiveOut 'out'
+    if ($txt) { Add-Log $txt }
+    $errTxt = Read-NewProcessText $script:ActiveErr 'err'
+    if ($errTxt) { Add-Log $errTxt }
+    $mode = $script:ActiveMode
+    $startedAt = $script:ActiveStartedAt
+    $script:ActiveProcess = $null
+    $script:ActiveMode = ''
+    $script:ActiveStartedAt = $null
+    $script:ProcTimer.Stop()
+    Add-Log ((T 'log_process_exit') -f $code)
+    if ($mode -eq 'benchmark') {
+        try { Complete-Benchmark $code } catch { Add-Log (Format-Text (T 'status_error') @($_.Exception.Message)) }
+    }
+    if ($mode -eq 'prepare') { Set-Status ((T 'status_prepare_done') -f $code) }
+    elseif ($mode -eq 'run') { Set-Status ((T 'status_run_done') -f $code) }
+    if ($mode -eq 'run' -or $mode -eq 'benchmark') {
+        $since = if ($startedAt) { $startedAt.AddSeconds(-1) } else { (Get-Date).AddMinutes(-10) }
+        $found = $null
+        try { $found = Scan-CrashUi $since $code $true } catch { }
+        if ($found) {
+            Set-Status (Format-Text (T 'status_crash_report') @([string]$script:LastReport))
+        } elseif ($mode -eq 'benchmark') {
+            if ($script:BenchProgressText.Text) { Set-Status $script:BenchProgressText.Text }
             else { Set-Status ((T 'status_run_done') -f $code) }
-        } else {
-            Set-Status ((T 'status_prepare_done') -f $code)
         }
-        Set-Busy $false
-        if ($mode -eq 'run' -and $script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
-            $script:Window.WindowState = [System.Windows.WindowState]::Normal
-            $script:Window.Activate()
-        }
+    }
+    Set-Busy $false
+    if (($mode -eq 'run' -or $mode -eq 'benchmark') -and $script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
+        $script:Window.WindowState = [System.Windows.WindowState]::Normal
+        $script:Window.Activate() | Out-Null
     }
 }
 
@@ -1396,12 +3319,22 @@ function Initialize-Ui {
     $script:ProcTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:ProcTimer.Interval = [TimeSpan]::FromMilliseconds(450)
     $script:ProcTimer.Add_Tick({ Update-ProcessWatch })
+    $script:BenchTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:BenchTimer.Interval = [TimeSpan]::FromMilliseconds(1000)
+    $script:BenchTimer.Add_Tick({ Update-BenchmarkTimer })
+    $script:UpdTimer = New-Object System.Windows.Threading.DispatcherTimer
+    $script:UpdTimer.Interval = [TimeSpan]::FromMilliseconds(600)
+    $script:UpdTimer.Add_Tick({ Update-UpdateDownload })
 
     $script:TitleBrandPanel.Add_MouseLeftButtonDown({ param($s, $e) if ($e.ButtonState -eq [System.Windows.Input.MouseButtonState]::Pressed) { try { $script:Window.DragMove() } catch { } } })
     $script:MinBtn.Add_Click({ $script:Window.WindowState = [System.Windows.WindowState]::Minimized })
     $script:CloseBtn.Add_Click({ $script:Window.Close() })
     $script:LangEnBtn.Add_Click({ Update-Language 'en' })
     $script:LangFaBtn.Add_Click({ Update-Language 'fa' })
+    $script:NavMainBtn.Add_Click({ Set-Panel 'main' })
+    $script:NavBenchBtn.Add_Click({ Set-Panel 'benchmark' })
+    $script:NavRecoveryBtn.Add_Click({ Set-Panel 'recovery' })
+    $script:NavUpdateBtn.Add_Click({ Set-Panel 'update' })
     $script:DetectBtn.Add_Click({
         $found = Find-GameFolder $script:BuildRoot ''
         if ($found) { [void](Save-GameDir $found) }
@@ -1466,9 +3399,94 @@ function Initialize-Ui {
     })
     $script:PrepareBtn.Add_Click({ Start-ToolProcess 'prepare' })
     $script:RunBtn.Add_Click({ Start-ToolProcess 'run' })
+    $script:BenchDurPrevBtn.Add_Click({
+        $script:BenchDurationIndex = ($script:BenchDurationIndex - 1 + $script:BenchDurations.Count) % $script:BenchDurations.Count
+        Refresh-BenchmarkUi
+    })
+    $script:BenchDurNextBtn.Add_Click({
+        $script:BenchDurationIndex = ($script:BenchDurationIndex + 1) % $script:BenchDurations.Count
+        Refresh-BenchmarkUi
+    })
+    $script:BenchStartBtn.Add_Click({ Start-Benchmark })
+    $script:BenchApplyRecBtn.Add_Click({
+        if ($script:Busy -and -not [bool]$script:Bench.Finalized) { return }
+        $preset = [string]$script:BenchRec.Preset
+        if (-not $preset -or -not $script:Presets.Contains($preset)) { return }
+        Apply-Preset $preset
+        Refresh-BenchmarkUi
+        Set-Status (Format-Text (T 'bench_status_applied') @((T $script:Presets[$preset].LabelKey)))
+    })
+    $script:BenchPrevABtn.Add_Click({
+        if ($script:BenchResults.Count -gt 0) {
+            $script:BenchIndexA = ($script:BenchIndexA - 1 + $script:BenchResults.Count) % $script:BenchResults.Count
+            Refresh-BenchmarkUi
+        }
+    })
+    $script:BenchNextABtn.Add_Click({
+        if ($script:BenchResults.Count -gt 0) {
+            $script:BenchIndexA = ($script:BenchIndexA + 1) % $script:BenchResults.Count
+            Refresh-BenchmarkUi
+        }
+    })
+    $script:BenchPrevBBtn.Add_Click({
+        if ($script:BenchResults.Count -gt 0) {
+            $script:BenchIndexB = ($script:BenchIndexB - 1 + $script:BenchResults.Count) % $script:BenchResults.Count
+            Refresh-BenchmarkUi
+        }
+    })
+    $script:BenchNextBBtn.Add_Click({
+        if ($script:BenchResults.Count -gt 0) {
+            $script:BenchIndexB = ($script:BenchIndexB + 1) % $script:BenchResults.Count
+            Refresh-BenchmarkUi
+        }
+    })
+    $script:RecPrevBtn.Add_Click({
+        if ($script:RecBackups.Count -gt 0) {
+            $script:RecIndex = ($script:RecIndex - 1 + $script:RecBackups.Count) % $script:RecBackups.Count
+            Refresh-RecoveryUi
+        }
+    })
+    $script:RecNextBtn.Add_Click({
+        if ($script:RecBackups.Count -gt 0) {
+            $script:RecIndex = ($script:RecIndex + 1) % $script:RecBackups.Count
+            Refresh-RecoveryUi
+        }
+    })
+    $script:RecCreateBtn.Add_Click({ New-RecoveryBackupUi })
+    $script:RecRestoreBtn.Add_Click({ Restore-RecoveryBackupUi })
+    $script:RecOpenFolderBtn.Add_Click({
+        try { Open-FolderPath (Join-Path $script:StateDir 'recovery\backups') }
+        catch { $m = Format-Text (T 'status_error') @($_.Exception.Message); $script:RecStatusText.Text = $m; Set-Status $m }
+    })
+    $script:RecScanBtn.Add_Click({ $null = Scan-CrashUi ([datetime]::MinValue) $null $false })
+    $script:RecOpenReportBtn.Add_Click({
+        try { Open-FolderPath (Join-Path $script:StateDir 'recovery\reports') }
+        catch { $m = Format-Text (T 'status_error') @($_.Exception.Message); $script:RecStatusText.Text = $m; Set-Status $m }
+    })
+    $script:RecSaveHealthyBtn.Add_Click({ Save-HealthyUi })
+    $script:RecRollbackBtn.Add_Click({ Rollback-HealthyUi })
+    $script:UpdCheckBtn.Add_Click({ Check-Updates })
+    $script:UpdDownloadBtn.Add_Click({ Start-UpdateDownload })
+    $script:UpdOpenReleaseBtn.Add_Click({
+        if (-not $script:UpdRelease) { Set-UpdateStatus 'upd_need_check'; return }
+        try { Start-Process -FilePath ([string]$script:UpdRelease.HtmlUrl) | Out-Null }
+        catch { Set-UpdateStatus 'upd_status_error' @($_.Exception.Message) }
+    })
+    $script:UpdOpenFolderBtn.Add_Click({
+        try { Open-FolderPath (Join-Path $script:StateDir 'updates') }
+        catch { Set-UpdateStatus 'upd_status_error' @($_.Exception.Message) }
+    })
     $script:Window.Add_Closing({
         try { if ($script:AnimTimer) { $script:AnimTimer.Stop() } } catch { }
         try { if ($script:ProcTimer) { $script:ProcTimer.Stop() } } catch { }
+        try { if ($script:BenchTimer) { $script:BenchTimer.Stop() } } catch { }
+        try { if ($script:UpdTimer) { $script:UpdTimer.Stop() } } catch { }
+        try {
+            if ($script:UpdJob) {
+                Stop-Job -Job $script:UpdJob -ErrorAction SilentlyContinue
+                Remove-Job -Job $script:UpdJob -Force -ErrorAction SilentlyContinue
+            }
+        } catch { }
     })
     $script:Window.Add_Loaded({
         Load-UiFromSettings
@@ -1482,6 +3500,17 @@ function Initialize-Ui {
         if ($script:GameDir) { Add-Log ((T 'log_game_folder') -f $script:GameDir) }
         if ($themeState -eq 'applied') { Add-Log (T 'status_theme_applied') }
         elseif ($themeState -eq 'kept') { Add-Log (T 'status_theme_exists') }
+        if (-not (Get-HealthyInfo $script:StateDir) -and (Test-Path -LiteralPath (Join-Path $script:BuildRoot 'victory-amd.exe') -PathType Leaf)) {
+            try {
+                $null = Save-HealthySnapshot $script:BuildRoot $script:StateDir $script:VersionLabel
+                Add-Log (T 'log_healthy_auto')
+            } catch { }
+        }
+        try { $null = Scan-CrashUi ([datetime]::MinValue) $null $true } catch { }
+        Set-Panel 'main'
+        Refresh-BenchmarkUi
+        Refresh-RecoveryUi
+        Refresh-UpdateUi
         Set-Status (T 'status_ready')
         $script:Window.Activate() | Out-Null
     })

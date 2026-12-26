@@ -1,5 +1,14 @@
 # Rollback — cyberpunk-rdna2 Core
 
+## برگشت تغییرات Core 6 (بنچمارک، بازیابی، به‌روزرسانی)
+
+- **بازگشت به نسخهٔ سالم با یک کلیک:** در لانچر تب **Recovery** → بخش Healthy version snapshot → دکمهٔ **Rollback to healthy snapshot**. لانچر ابتدا از فایل‌های فعلی کپی `recovery\pre-rollback-<زمان>` می‌گیرد و سپس فایل‌های نسخه (موتور، `build-info.json`/`release-info.json`، `shader-replace*`، `scripts`، لانچر و تم F10) را از `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\healthy\files` برمی‌گرداند. سیوها، `settings.ini` و کش شیدر دست نمی‌خورند. اگر نسخهٔ سالم از Core 5 مانده باشد، این کار همان Core 5 را برمی‌گرداند.
+- **بازگردانی سیو/تنظیمات/کش:** در تب **Recovery** → بخش Full backup and restore، بکاپ ZIP موردنظر (`recovery-*.zip` در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\recovery\backups\`) را انتخاب و **Restore selected backup** را بزن. پوشه‌های فعلی `data` و `cache` به `.before-restore-<زمان>` تغییر نام می‌دهند و محتویات بکاپ extract می‌شود؛ پس برگشت از خود بازگردانی هم با همان پوشه‌های `.before-restore-*` ممکن است (بازی را قبل از بازگردانی ببند). بکاپ کامل شامل `%LOCALAPPDATA%\VIctoryBogdy\data` (سیوها و `settings.ini`) و کش شیدر (`bogdy-cache` یا مسیر `launcher-cache-dir.txt`) است.
+- **گزارش کرش/DRED:** اگر بازی کرش کرد، گزارش خودکار در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\recovery\reports\crash-*.txt` و `.json` ساخته می‌شود. این گزارش‌ها فقط اطلاعات تشخیصی‌اند و روی بازی اثری ندارند؛ برای پاک‌کردنشان همان پوشه را می‌توان خالی کرد.
+- **به‌روزرسانی/دانلود:** فایل‌های دانلودشده در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\updates\` هستند و نصب خودکار انجام نمی‌شود؛ برای برگشت کافی است بستهٔ Core 5 یا نسخهٔ قبلی را دوباره در پوشهٔ نصب extract کنی (یا از رول‌بک نسخهٔ سالم استفاده کنی). برای حذف کامل قابلیت‌های جدید، `BENCHMARK-RECOVERY-UPDATES.md` را نادیده بگیر و فایل‌های Core 5 را جایگزین کن؛ پوشهٔ `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\` را هم می‌توان پاک کرد (به سیو/کش/نصب کاری ندارد).
+- **بنچمارک:** نتیجه‌های بنچمارک در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` (`results.json` و فایل‌های `bench-*.frames.csv`) ذخیره می‌شوند و روی بازی یا تنظیماتش اثری ندارند؛ `BOGDY_FRAME_CSV` فقط به پروسهٔ همان اجرا داده می‌شود و پس از شروع بازی متغیر به حالت قبل برمی‌گردد. برای حذف نتیجه‌ها همان پوشه را پاک کن.
+- **پریست پیشنهادی:** دکمهٔ Apply recommended preset فقط `settings.ini` را مثل پریست‌های Core 5 با بکاپ در `backups\` تغییر می‌دهد؛ برای برگشت از بکاپ `settings-*.ini` یا پریست دلخواه در تب Controls استفاده کن.
+
 ## برگشت تغییرات Core 5 (لانچر و تم F10)
 
 - **اجرای بازی بدون لانچر:** کافی است `PLAY.cmd` یا `RUN-CYBERPUNK-RDNA2.cmd` را مثل قبل اجرا کنی؛ لانچر هیچ فایلی از موتور/کش را عوض نمی‌کند و اجرای مستقیم بازی همیشه ممکن است. برای حذف لانچر فقط `cyberpunk-rdna2-launcher.exe`، `cyberpunk-rdna2-launcher.ps1`، `CYBERPUNK-RDNA2-LAUNCHER.cmd` و پوشهٔ `launcher\` را کنار بگذار.

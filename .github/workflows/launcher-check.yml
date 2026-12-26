@@ -63,10 +63,17 @@ jobs:
           else { Write-Host "Launcher process exited early with code $($p.ExitCode)" }
           Write-Host "ALIVE_AFTER_12S=$alive"
           $log = Join-Path $env:LOCALAPPDATA 'VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log'
-          if (Test-Path -LiteralPath $log) { Write-Host '--- launcher.log ---'; Get-Content -LiteralPath $log -Tail 60 }
+          $logText = ''
+          if (Test-Path -LiteralPath $log) {
+            $logText = [IO.File]::ReadAllText($log)
+            Write-Host '--- launcher.log ---'
+            Write-Host $logText
+          }
           if (Test-Path -LiteralPath $err) { Write-Host '--- stderr ---'; Get-Content -LiteralPath $err -Tail 60 }
           if (Test-Path -LiteralPath $out) { Write-Host '--- stdout ---'; Get-Content -LiteralPath $out -Tail 30 }
           if (-not $alive) { throw 'Launcher exited before 12 seconds.' }
+          if ($logText -notmatch 'startup: window-ready') { throw "Launcher never reached window-ready. Log:`n$logText" }
+          if ($logText -match 'ERROR loaded|FATAL') { throw "Launcher logged a startup error. Log:`n$logText" }
 
       - name: Build standalone launcher ZIP
         shell: pwsh

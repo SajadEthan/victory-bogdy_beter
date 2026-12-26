@@ -3093,20 +3093,20 @@ function Update-LanguageUi {
     if ($script:Lang -eq 'fa') {
         foreach ($panel in $panels) {
             $panel.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
-            $panel.FontFamily = [System.Windows.Media.FontFamily]::new('Tahoma')
         }
         $script:NavPanel.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $script:StatusText.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
         $script:StatusText.FontFamily = [System.Windows.Media.FontFamily]::new('Tahoma')
+        $script:Window.FontFamily = [System.Windows.Media.FontFamily]::new('Tahoma')
         $script:LogBox.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
     } else {
         foreach ($panel in $panels) {
             $panel.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
-            $panel.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
         }
         $script:NavPanel.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
         $script:StatusText.FlowDirection = [System.Windows.FlowDirection]::LeftToRight
         $script:StatusText.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
+        $script:Window.FontFamily = [System.Windows.Media.FontFamily]::new('Segoe UI')
     }
     $script:LangEnBtn.BorderBrush = if ($script:Lang -eq 'en') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
     $script:LangFaBtn.BorderBrush = if ($script:Lang -eq 'fa') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }

@@ -66,6 +66,12 @@ jobs:
           git add -A
           git commit -m 'cyberpunk-rdna2 RDNA 2 stable core overlay'
 
+      - name: Run cyberpunk-rdna2 launcher self-test (Windows PowerShell 5.1)
+        shell: pwsh
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Install pinned Rust toolchain
         shell: pwsh
         run: |
@@ -118,12 +124,6 @@ jobs:
           cargo test -p bogdy-hle --lib settings::rdna2_rt_profile_tests
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-hle --lib settings::preset_ps5_tests
-
-      - name: Run cyberpunk-rdna2 launcher self-test (Windows PowerShell 5.1)
-        shell: pwsh
-        run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Build victory-amd.exe (amd profile, thin LTO for CI)
         shell: pwsh

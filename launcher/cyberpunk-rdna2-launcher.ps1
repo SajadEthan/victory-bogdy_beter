@@ -1040,7 +1040,7 @@ function Refresh-Backups {
     $script:Backups = @()
     if (Test-Path -LiteralPath $script:BackupDir -PathType Container) {
         $script:Backups = @(Get-ChildItem -LiteralPath $script:BackupDir -Filter 'settings-*.ini' -File |
-            Sort-Object LastWriteTime -Descending, Name -Descending)
+            Sort-Object LastWriteTime -Descending)
     }
     if ($script:Backups.Count -eq 0) {
         $script:BackupIndex = 0

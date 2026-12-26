@@ -47,20 +47,32 @@ static class Program
         }
     }
 
+    static string QuoteArg(string value)
+    {
+        if (value.EndsWith("\\"))
+        {
+            value = value + "\\";
+        }
+        return "\"" + value + "\"";
+    }
+
     [STAThread]
     static void Main(string[] args)
     {
-        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        string dir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        if (dir.Length == 2 && dir[1] == ':')
+        {
+            dir = dir + "\\";
+        }
         string script = Path.Combine(dir, "cyberpunk-rdna2-launcher.ps1");
         if (!File.Exists(script))
         {
             Fail("Launcher script cyberpunk-rdna2-launcher.ps1 was not found next to the launcher (" + dir + "). Extract the whole ZIP into a folder and run cyberpunk-rdna2-launcher.exe from there.");
             return;
         }
-        string quote = "\"";
         string arguments = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "
-            + quote + script + quote
-            + " -Root " + quote + dir + quote;
+            + QuoteArg(script)
+            + " -Root " + QuoteArg(dir);
         string powershell = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.Windows),
             "System32\\WindowsPowerShell\\v1.0\\powershell.exe");

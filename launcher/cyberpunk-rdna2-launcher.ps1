@@ -22,7 +22,12 @@ function Update-StatePaths {
 Update-StatePaths
 
 function Resolve-LauncherRoot([string]$Given) {
-    if (-not [string]::IsNullOrWhiteSpace($Given)) { return (Resolve-Path -LiteralPath $Given).Path }
+    if (-not [string]::IsNullOrWhiteSpace($Given)) {
+        $g = $Given.Trim().Trim('"')
+        try {
+            if (Test-Path -LiteralPath $g -PathType Container) { return (Resolve-Path -LiteralPath $g).Path }
+        } catch { }
+    }
     if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'scripts\PLAY_AMD.ps1') -PathType Leaf) { return $PSScriptRoot }
     $parent = Split-Path -Parent $PSScriptRoot
     if ($parent -and (Test-Path -LiteralPath (Join-Path $parent 'scripts\PLAY_AMD.ps1') -PathType Leaf)) { return $parent }
@@ -4535,7 +4540,7 @@ function Start-ToolProcess([string]$Mode) {
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
     $out = Join-Path $logDir ($Mode + '-' + $stamp + '.out.log')
     $err = Join-Path $logDir ($Mode + '-' + $stamp + '.err.log')
-    $arg = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '" -GameDirectory "' + $script:GameDir + '"'
+    $arg = '-NoLogo -NoProfile -ExecutionPolicy Bypass -File "' + $scriptPath + '" -GameDirectory "' + $script:GameDir.TrimEnd('\') + '"'
     try {
         $proc = Start-Process -FilePath $pwsh -ArgumentList $arg -WorkingDirectory $script:BuildRoot -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
     } catch {

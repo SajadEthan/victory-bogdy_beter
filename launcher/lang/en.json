@@ -1,7 +1,7 @@
 {
   "app_title": "cyberpunk-rdna2 Launcher",
   "brand_title": "cyberpunk-rdna2",
-  "brand_hint": "RDNA 2 // RX 6800 XT // CORE 8",
+  "brand_hint": "RDNA 2 // RX 6800 XT // CORE 9",
   "f10_theme_badge": "F10 theme: cyberpunk-rdna2",
   "language_en": "EN",
   "language_fa": "FA",
@@ -267,5 +267,16 @@
   "upd_install_failed": "Update install failed: {0}",
   "upd_install_restart_failed": "Update installed, but the launcher could not be restarted: {0}",
   "log_update_installed": "Update installed: {0} (pre-update backup: {1})",
-  "log_update_install_failed": "Update install failed: {0}"
+  "log_update_install_failed": "Update install failed: {0}",
+  "rec_auto_title": "AUTOMATIC BACKUP",
+  "rec_auto_label": "AUTO BACKUP INTERVAL",
+  "rec_auto_interval_1": "1 day",
+  "rec_auto_interval_3": "3 days",
+  "rec_auto_interval_7": "7 days",
+  "rec_auto_info": "Last automatic backup: {0}\nAutomatic backups kept: {1} / {2} (manual backups are never deleted).\nRuns on launcher start or game exit after the selected interval.",
+  "rec_auto_never": "Never",
+  "rec_auto_created": "Automatic backup created: {0}",
+  "rec_auto_failed": "Automatic backup failed: {0}",
+  "rec_auto_saved": "Automatic backup interval saved: {0}",
+  "log_auto_backup_pruned": "Removed old automatic backups: {0}"
 }

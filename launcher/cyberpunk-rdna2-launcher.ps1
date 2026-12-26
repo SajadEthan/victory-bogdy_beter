@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 8'
+$script:VersionLabel = 'Core 9'
 $script:BenchScenes = @('city', 'driving', 'interior')
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
@@ -60,13 +60,24 @@ function Load-Language([string]$Code) {
     $script:Strings = Read-LanguageFile $Code
 }
 
+function Normalize-AutoBackupDays([object]$Value) {
+    $n = 0
+    if ($null -ne $Value) {
+        if ([int]::TryParse([string]$Value, [ref]$n)) {
+            if ($n -eq 1 -or $n -eq 3 -or $n -eq 7) { return $n }
+        }
+    }
+    return 3
+}
+
 function Read-LauncherConfig {
-    $cfg = @{ language = ''; gameDir = '' }
+    $cfg = @{ language = ''; gameDir = ''; autoBackupDays = 3 }
     if (Test-Path -LiteralPath $script:ConfigPath -PathType Leaf) {
         try {
             $raw = [IO.File]::ReadAllText($script:ConfigPath, [Text.Encoding]::UTF8) | ConvertFrom-Json
             if ($raw.PSObject.Properties.Name -contains 'language') { $cfg.language = [string]$raw.language }
             if ($raw.PSObject.Properties.Name -contains 'gameDir') { $cfg.gameDir = [string]$raw.gameDir }
+            if ($raw.PSObject.Properties.Name -contains 'autoBackupDays') { $cfg.autoBackupDays = Normalize-AutoBackupDays $raw.autoBackupDays }
         } catch { }
     }
     return $cfg
@@ -74,7 +85,9 @@ function Read-LauncherConfig {
 
 function Write-LauncherConfig([hashtable]$Cfg) {
     New-Item -ItemType Directory -Force -Path $script:StateDir | Out-Null
-    $json = [ordered]@{ language = [string]$Cfg.language; gameDir = [string]$Cfg.gameDir } | ConvertTo-Json
+    $days = 3
+    if ($Cfg.ContainsKey('autoBackupDays')) { $days = Normalize-AutoBackupDays $Cfg.autoBackupDays }
+    $json = [ordered]@{ language = [string]$Cfg.language; gameDir = [string]$Cfg.gameDir; autoBackupDays = [int]$days } | ConvertTo-Json
     [IO.File]::WriteAllText($script:ConfigPath, $json, [Text.UTF8Encoding]::new($false))
 }
 
@@ -968,24 +981,25 @@ function Add-DirectoryToZip($Zip, [string]$SourceDir, [string]$Prefix) {
     return $count
 }
 
-function New-RecoveryBackup([string]$DataDir, [string]$CacheDir, [string]$BackupDir, [string]$VersionLabel = '') {
+function New-RecoveryBackup([string]$DataDir, [string]$CacheDir, [string]$BackupDir, [string]$VersionLabel = '', [switch]$Auto) {
     Ensure-ZipTypes
     New-Item -ItemType Directory -Force -Path $BackupDir | Out-Null
     $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-    $zipPath = Join-Path $BackupDir ("recovery-$stamp.zip")
+    if ($Auto) { $zipPath = Join-Path $BackupDir ("recovery-auto-$stamp.zip") }
+    else { $zipPath = Join-Path $BackupDir ("recovery-$stamp.zip") }
     $zip = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
     try {
         $dataCount = Add-DirectoryToZip $zip $DataDir 'data'
         $cacheCount = Add-DirectoryToZip $zip $CacheDir 'cache'
         $manifest = [ordered]@{
-            schema = 1; created = (Get-Date).ToString('o'); version = $VersionLabel;
+            schema = 1; created = (Get-Date).ToString('o'); version = $VersionLabel; auto = [bool]$Auto;
             data_path = $DataDir; cache_path = $CacheDir; data_files = $dataCount; cache_files = $cacheCount
         }
         $entry = $zip.CreateEntry('backup.json')
         $writer = New-Object System.IO.StreamWriter($entry.Open(), [Text.UTF8Encoding]::new($false))
         try { $writer.Write(($manifest | ConvertTo-Json -Depth 4)) } finally { $writer.Dispose() }
     } finally { $zip.Dispose() }
-    return @{ Path = $zipPath; DataFiles = $dataCount; CacheFiles = $cacheCount }
+    return @{ Path = $zipPath; DataFiles = $dataCount; CacheFiles = $cacheCount; Auto = [bool]$Auto }
 }
 
 function Restore-RecoveryBackup([string]$ZipPath, [string]$DataDir, [string]$CacheDir) {
@@ -1292,8 +1306,8 @@ function Get-CurrentReleaseInfo([string]$LauncherRoot) {
             try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
         }
     }
-    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-8' }
-    if (-not $info.Version) { $info.Version = 'Core 8' }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-9' }
+    if (-not $info.Version) { $info.Version = 'Core 9' }
     return $info
 }
 
@@ -1429,6 +1443,64 @@ function Get-RecoveryBackupInfo([string]$ZipPath) {
         } finally { $zip.Dispose() }
     } catch { }
     return $null
+}
+
+function Get-AutoBackupFiles([string]$BackupDir) {
+    if (-not (Test-Path -LiteralPath $BackupDir -PathType Container)) { return @() }
+    return @(Get-ChildItem -LiteralPath $BackupDir -Filter 'recovery-auto-*.zip' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+}
+
+function Remove-OldAutoBackups([string]$BackupDir, [int]$Keep = 5) {
+    $files = @(Get-AutoBackupFiles $BackupDir)
+    if ($files.Count -le $Keep) { return 0 }
+    $removed = 0
+    for ($i = $Keep; $i -lt $files.Count; $i++) {
+        try {
+            Remove-Item -LiteralPath $files[$i].FullName -Force -ErrorAction Stop
+            $removed++
+        } catch { }
+    }
+    return $removed
+}
+
+function Test-AutoBackupDue($LastTime, [int]$IntervalDays, [datetime]$Now) {
+    if ($IntervalDays -le 0) { return $false }
+    if ($null -eq $LastTime) { return $true }
+    $last = [datetime]$LastTime
+    return (($Now - $last).TotalDays -gt [double]$IntervalDays)
+}
+
+function Get-AutoBackupState([string]$BackupDir) {
+    $files = @(Get-AutoBackupFiles $BackupDir)
+    $state = @{ Count = $files.Count; LastTime = $null; LastPath = '' }
+    if ($files.Count -gt 0) {
+        $f = $files[0]
+        $state.LastPath = [string]$f.FullName
+        $t = [datetime]$f.LastWriteTime
+        try {
+            $info = Get-RecoveryBackupInfo $f.FullName
+            if ($info) {
+                $created = [string](Get-ObjectProp $info 'created' '')
+                if ($created) {
+                    $parsed = [datetime]::MinValue
+                    if ([datetime]::TryParse($created, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsed)) { $t = $parsed }
+                }
+            }
+        } catch { }
+        $state.LastTime = $t
+    }
+    return $state
+}
+
+function Format-AutoBackupDays([int]$Days) {
+    if ($Days -ne 1 -and $Days -ne 3 -and $Days -ne 7) { $Days = [int](Normalize-AutoBackupDays $Days) }
+    return (T ('rec_auto_interval_' + [string]$Days))
+}
+
+function Get-AutoBackupIntervalDays {
+    $v = 3
+    if ($null -ne $script:Config -and $script:Config.ContainsKey('autoBackupDays')) { $v = [int](Normalize-AutoBackupDays $script:Config.autoBackupDays) }
+    return [int]$v
 }
 
 function Format-BenchResultLabel($Result, [int]$Index) {
@@ -1569,7 +1641,7 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
         if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
-        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install')) {
+        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install', 'rec_auto_title', 'rec_auto_info', 'rec_auto_interval_3')) {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
@@ -1678,12 +1750,12 @@ function Invoke-SelfTest {
         if ($afterSave.Count -ne 1 -or (Get-ObjectProp $afterSave[0] 'id' '') -ne 'selftest2') { throw 'batch-preserving result save failed' }
         if (@(Load-BenchBatches $script:StateDir).Count -ne 1) { throw 'batch lost after result save' }
 
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-9') -ne 'update') { throw 'release compare update' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-8') -ne 'current') { throw 'release compare current' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-7') -ne 'newer') { throw 'release compare newer' }
-        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-8' 'cyberpunk-rdna2-core-8-hotfix') -ne 'different') { throw 'release compare different' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-10') -ne 'update') { throw 'release compare update' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-9') -ne 'current') { throw 'release compare current' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-8') -ne 'newer') { throw 'release compare newer' }
+        if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-9' 'cyberpunk-rdna2-core-9-hotfix') -ne 'different') { throw 'release compare different' }
         $riFallback = Get-CurrentReleaseInfo $tempBase
-        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-8' -or $riFallback.Version -ne 'Core 8') { throw 'release info fallback' }
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-9' -or $riFallback.Version -ne 'Core 9') { throw 'release info fallback' }
         [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-9","version":"Core 9","commit":"deadbeef"}', [Text.Encoding]::UTF8)
         $ri = Get-CurrentReleaseInfo $tempBase
         if ($ri.Tag -ne 'cyberpunk-rdna2-core-9' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }
@@ -1837,6 +1909,66 @@ function Invoke-SelfTest {
         if ([IO.File]::ReadAllText((Join-Path $rbRoot 'mods')) -ne 'mods-is-a-file') { throw 'update rollback altered unrelated file' }
         if (Test-Path -LiteralPath (Join-Path $rbRoot 'launcher')) { throw 'update rollback left new launcher dir' }
         if (Test-Path -LiteralPath (Join-Path $rbRoot 'release-info.json')) { throw 'update rollback left new release-info' }
+
+        if ((Normalize-AutoBackupDays '1') -ne 1 -or (Normalize-AutoBackupDays '7') -ne 7 -or (Normalize-AutoBackupDays '5') -ne 3 -or (Normalize-AutoBackupDays 'bad') -ne 3) { throw 'auto backup days normalization' }
+        $cfgDefault = Read-LauncherConfig
+        if ([int]$cfgDefault.autoBackupDays -ne 3) { throw 'auto backup default config' }
+        $cfgDefault.language = 'en'
+        $cfgDefault.gameDir = 'C:\GameTest'
+        $cfgDefault.autoBackupDays = 7
+        Write-LauncherConfig $cfgDefault
+        $cfgRead = Read-LauncherConfig
+        if ([int]$cfgRead.autoBackupDays -ne 7 -or [string]$cfgRead.gameDir -ne 'C:\GameTest' -or [string]$cfgRead.language -ne 'en') { throw 'auto backup config persistence' }
+        $script:Config = @{ language = 'en'; gameDir = ''; autoBackupDays = 3 }
+        if ((Get-AutoBackupIntervalDays) -ne 3) { throw 'auto backup interval 3' }
+        $script:Config.autoBackupDays = 1
+        if ((Get-AutoBackupIntervalDays) -ne 1) { throw 'auto backup interval 1' }
+        $script:Config.autoBackupDays = 5
+        if ((Get-AutoBackupIntervalDays) -ne 3) { throw 'auto backup interval invalid' }
+        if ((Format-AutoBackupDays 7) -ne (T 'rec_auto_interval_7')) { throw 'auto backup interval display' }
+        $dueNow = Get-Date
+        if (-not (Test-AutoBackupDue $null 1 $dueNow)) { throw 'auto backup due when never run' }
+        if (Test-AutoBackupDue ($dueNow.AddHours(-20)) 1 $dueNow) { throw 'auto backup due too early 1d' }
+        if (-not (Test-AutoBackupDue ($dueNow.AddHours(-25)) 1 $dueNow)) { throw 'auto backup not due after 1d' }
+        if (Test-AutoBackupDue ($dueNow.AddDays(-2)) 3 $dueNow) { throw 'auto backup due too early 3d' }
+        if (-not (Test-AutoBackupDue ($dueNow.AddDays(-4)) 3 $dueNow)) { throw 'auto backup not due after 3d' }
+        if (Test-AutoBackupDue ($dueNow.AddDays(-6)) 7 $dueNow) { throw 'auto backup due too early 7d' }
+        if (-not (Test-AutoBackupDue ($dueNow.AddDays(-8)) 7 $dueNow)) { throw 'auto backup not due after 7d' }
+        $emptyAuto = Get-AutoBackupState (Join-Path $tempBase 'no-auto-backups')
+        if ([int]$emptyAuto.Count -ne 0 -or $null -ne $emptyAuto.LastTime) { throw 'empty auto backup state' }
+
+        $autoData = Join-Path $tempBase 'auto-data'
+        $autoCache = Join-Path $tempBase 'auto-cache'
+        $autoBackupDir = Join-Path $tempBase 'auto-backups'
+        New-Item -ItemType Directory -Force -Path (Join-Path $autoData '7952987A'), $autoCache | Out-Null
+        [IO.File]::WriteAllText((Join-Path $autoData '7952987A\settings.ini'), "[picture]`r`nupscaler = fsr`r`n", [Text.Encoding]::UTF8)
+        [IO.File]::WriteAllText((Join-Path $autoCache 'cache.bin'), 'cache', [Text.Encoding]::ASCII)
+        $autoList = @()
+        for ($i = 0; $i -lt 7; $i++) {
+            $ab = New-RecoveryBackup $autoData $autoCache $autoBackupDir 'Core 9' -Auto
+            if ([IO.Path]::GetFileName([string]$ab.Path) -notmatch '^recovery-auto-\d{8}-\d{6}-\d{3}\.zip$') { throw 'auto backup filename' }
+            $autoList += $ab
+        }
+        $manualBackup = New-RecoveryBackup $autoData $autoCache $autoBackupDir 'Core 9'
+        if ([IO.Path]::GetFileName([string]$manualBackup.Path) -notmatch '^recovery-\d{8}-\d{6}-\d{3}\.zip$') { throw 'manual backup filename' }
+        $autoInfo = Get-RecoveryBackupInfo $autoList[0].Path
+        if (-not $autoInfo -or -not [bool](Get-ObjectProp $autoInfo 'auto' $false)) { throw 'auto backup manifest flag' }
+        $manualInfo = Get-RecoveryBackupInfo $manualBackup.Path
+        if (-not $manualInfo -or [bool](Get-ObjectProp $manualInfo 'auto' $false)) { throw 'manual backup manifest flag' }
+        for ($i = 0; $i -lt $autoList.Count; $i++) {
+            $it = Get-Item -LiteralPath $autoList[$i].Path
+            $it.LastWriteTime = (Get-Date).AddMinutes(-$i)
+        }
+        $autoStateBefore = Get-AutoBackupState $autoBackupDir
+        if ([int]$autoStateBefore.Count -ne 7 -or $null -eq $autoStateBefore.LastTime) { throw 'auto backup state count' }
+        $autoRemoved = Remove-OldAutoBackups $autoBackupDir 5
+        if ($autoRemoved -ne 2) { throw "auto backup prune count: $autoRemoved" }
+        $autoStateAfter = Get-AutoBackupState $autoBackupDir
+        if ([int]$autoStateAfter.Count -ne 5) { throw 'auto backup kept count' }
+        if (-not (Test-Path -LiteralPath $manualBackup.Path -PathType Leaf)) { throw 'manual backup removed by retention' }
+        if (Test-Path -LiteralPath $autoList[5].Path) { throw 'old auto backup 5 kept' }
+        if (Test-Path -LiteralPath $autoList[6].Path) { throw 'old auto backup 6 kept' }
+        if (-not (Test-Path -LiteralPath $autoList[0].Path -PathType Leaf)) { throw 'newest auto backup removed' }
 
         Write-Host 'cyberpunk-rdna2 launcher self-test OK'
     } finally {
@@ -2349,6 +2481,21 @@ $xaml = @'
                   <Button x:Name="RecRestoreBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
                 </Grid>
                 <Button x:Name="RecOpenFolderBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RecAutoTitle" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
+                <TextBlock x:Name="RecAutoLabel" Style="{StaticResource SmallText}" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,5">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecAutoPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="RecAutoText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="RecAutoNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecAutoInfoText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
                 <TextBlock x:Name="RecStatusText" Style="{StaticResource BodyText}"/>
               </StackPanel>
             </ScrollViewer>
@@ -2540,6 +2687,12 @@ $script:RecCreateBtn = N 'RecCreateBtn'
 $script:RecRestoreBtn = N 'RecRestoreBtn'
 $script:RecOpenFolderBtn = N 'RecOpenFolderBtn'
 $script:RecStatusText = N 'RecStatusText'
+$script:RecAutoTitle = N 'RecAutoTitle'
+$script:RecAutoLabel = N 'RecAutoLabel'
+$script:RecAutoPrevBtn = N 'RecAutoPrevBtn'
+$script:RecAutoText = N 'RecAutoText'
+$script:RecAutoNextBtn = N 'RecAutoNextBtn'
+$script:RecAutoInfoText = N 'RecAutoInfoText'
 $script:RecCrashTitle = N 'RecCrashTitle'
 $script:RecCrashInfo = N 'RecCrashInfo'
 $script:RecScanBtn = N 'RecScanBtn'
@@ -2622,6 +2775,8 @@ Add-TextItem $script:RecBackupInfo 'rec_backup_info'
 Add-TextItem $script:RecCreateBtn 'rec_create'
 Add-TextItem $script:RecRestoreBtn 'rec_restore_selected'
 Add-TextItem $script:RecOpenFolderBtn 'rec_open_folder'
+Add-TextItem $script:RecAutoTitle 'rec_auto_title'
+Add-TextItem $script:RecAutoLabel 'rec_auto_label'
 Add-TextItem $script:RecCrashTitle 'rec_crash_title'
 Add-TextItem $script:RecCrashInfo 'rec_crash_info'
 Add-TextItem $script:RecScanBtn 'rec_scan'
@@ -2684,6 +2839,8 @@ function Update-LanguageUi {
     $script:BenchNextBBtn.Content = '>'
     $script:RecPrevBtn.Content = '<'
     $script:RecNextBtn.Content = '>'
+    $script:RecAutoPrevBtn.Content = '<'
+    $script:RecAutoNextBtn.Content = '>'
     foreach ($key in $script:RowLabels.Keys) {
         $def = $script:DefsByKey[$key]
         $row = $script:RowLabels[$key]
@@ -3455,10 +3612,58 @@ function Refresh-RecoveryUi {
         $script:RecHealthyInfo.Text = T 'rec_healthy_none'
         $script:RecRollbackBtn.IsEnabled = $false
     }
+    $autoDays = Get-AutoBackupIntervalDays
+    $script:RecAutoText.Text = Format-AutoBackupDays $autoDays
+    $autoState = Get-AutoBackupState $backupRoot
+    $lastAutoText = T 'rec_auto_never'
+    if ($null -ne $autoState.LastTime) { $lastAutoText = ([datetime]$autoState.LastTime).ToString('yyyy-MM-dd HH:mm') }
+    $script:RecAutoInfoText.Text = Format-Text (T 'rec_auto_info') @($lastAutoText, [string]$autoState.Count, '5')
+    $script:RecAutoPrevBtn.IsEnabled = (-not $script:Busy)
+    $script:RecAutoNextBtn.IsEnabled = (-not $script:Busy)
     $script:RecCreateBtn.IsEnabled = (-not $script:Busy)
     $script:RecScanBtn.IsEnabled = (-not $script:Busy)
     $script:RecOpenReportBtn.IsEnabled = $true
     $script:RecSaveHealthyBtn.IsEnabled = (-not $script:Busy)
+}
+
+function Step-AutoBackupInterval([int]$Step) {
+    $choices = @(1, 3, 7)
+    $cur = Get-AutoBackupIntervalDays
+    $idx = [Array]::IndexOf($choices, $cur)
+    if ($idx -lt 0) { $idx = 1 }
+    $idx = ($idx + $Step + $choices.Count) % $choices.Count
+    $newDays = [int]$choices[$idx]
+    $script:Config.autoBackupDays = $newDays
+    try { Write-LauncherConfig $script:Config } catch { }
+    $msg = Format-Text (T 'rec_auto_saved') @((Format-AutoBackupDays $newDays))
+    $script:RecStatusText.Text = $msg
+    Add-Log $msg
+    Set-Status $msg
+    Refresh-RecoveryUi
+}
+
+function Invoke-AutoBackup {
+    $backupDir = Join-Path $script:StateDir 'recovery\backups'
+    $intervalDays = Get-AutoBackupIntervalDays
+    $state = Get-AutoBackupState $backupDir
+    if (-not (Test-AutoBackupDue $state.LastTime $intervalDays (Get-Date))) { return $null }
+    try {
+        $res = New-RecoveryBackup (Get-DataDirectory $script:LocalAppData) (Get-CacheDirectory $script:LocalAppData) $backupDir $script:VersionLabel -Auto
+        $removed = Remove-OldAutoBackups $backupDir 5
+        $name = [IO.Path]::GetFileName([string]$res.Path)
+        $msg = Format-Text (T 'rec_auto_created') @($name)
+        if ($script:RecStatusText) { $script:RecStatusText.Text = $msg }
+        Add-Log $msg
+        if ($removed -gt 0) { Add-Log (Format-Text (T 'log_auto_backup_pruned') @([string]$removed)) }
+        Refresh-RecoveryUi
+        return $res
+    } catch {
+        $errMsg = Format-Text (T 'rec_auto_failed') @($_.Exception.Message)
+        if ($script:RecStatusText) { $script:RecStatusText.Text = $errMsg }
+        Add-Log $errMsg
+        Refresh-RecoveryUi
+        return $null
+    }
 }
 
 function New-RecoveryBackupUi {
@@ -3982,7 +4187,7 @@ function Set-Busy([bool]$Busy) {
         $script:PresetSeriesSBtn, $script:PresetPS5Btn, $script:PresetPS5ProBtn, $script:BackupPrevBtn, $script:BackupNextBtn,
         $script:BenchStartBtn, $script:BenchDurPrevBtn, $script:BenchDurNextBtn, $script:BenchScenePrevBtn, $script:BenchSceneNextBtn,
         $script:BenchRunsPrevBtn, $script:BenchRunsNextBtn, $script:BenchPrevABtn, $script:BenchNextABtn, $script:BenchPrevBBtn, $script:BenchNextBBtn,
-        $script:RecCreateBtn, $script:RecRestoreBtn, $script:RecPrevBtn, $script:RecNextBtn, $script:RecScanBtn, $script:RecSaveHealthyBtn, $script:RecRollbackBtn)) {
+        $script:RecCreateBtn, $script:RecRestoreBtn, $script:RecPrevBtn, $script:RecNextBtn, $script:RecAutoPrevBtn, $script:RecAutoNextBtn, $script:RecScanBtn, $script:RecSaveHealthyBtn, $script:RecRollbackBtn)) {
         $ctrl.IsEnabled = -not $Busy
     }
     if (-not $Busy) {
@@ -4127,6 +4332,9 @@ function Update-ProcessWatch {
         }
     }
     Set-Busy $false
+    if ($mode -eq 'run') {
+        try { $null = Invoke-AutoBackup } catch { }
+    }
     if (($mode -eq 'run' -or $mode -eq 'benchmark') -and $script:Window.WindowState -eq [System.Windows.WindowState]::Minimized) {
         $script:Window.WindowState = [System.Windows.WindowState]::Normal
         $script:Window.Activate() | Out-Null
@@ -4312,6 +4520,8 @@ function Initialize-Ui {
         try { Open-FolderPath (Join-Path $script:StateDir 'recovery\backups') }
         catch { $m = Format-Text (T 'status_error') @($_.Exception.Message); $script:RecStatusText.Text = $m; Set-Status $m }
     })
+    $script:RecAutoPrevBtn.Add_Click({ Step-AutoBackupInterval -1 })
+    $script:RecAutoNextBtn.Add_Click({ Step-AutoBackupInterval 1 })
     $script:RecScanBtn.Add_Click({ $null = Scan-CrashUi ([datetime]::MinValue) $null $false })
     $script:RecOpenReportBtn.Add_Click({
         try { Open-FolderPath (Join-Path $script:StateDir 'recovery\reports') }
@@ -4368,6 +4578,7 @@ function Initialize-Ui {
         Refresh-BenchmarkUi
         Refresh-RecoveryUi
         Refresh-UpdateUi
+        try { $null = Invoke-AutoBackup } catch { }
         Set-Status (T 'status_ready')
         $script:Window.Activate() | Out-Null
     })

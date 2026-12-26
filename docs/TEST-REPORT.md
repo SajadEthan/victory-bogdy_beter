@@ -1,4 +1,4 @@
-# Test Report — cyberpunk-rdna2 Core 8 (3.1.1)
+# Test Report — cyberpunk-rdna2 Core 9 (3.1.1)
 
 ## Scope
 
@@ -15,7 +15,40 @@ This cumulative build covers:
 - Core 6: launcher **benchmark center** (`BOGDY_FRAME_CSV` short 30/60/90 s benchmark, Average FPS/1% low/0.1% low/min/P99, best-effort VRAM/temperature/power peaks with sources, automatic RX 6800 XT preset recommendation and apply, saved results and A/B comparison), **recovery center** (DXGI/DRED crash detection and automatic txt/json reports, full backup/restore ZIP of saves+settings+shader cache, healthy version snapshot and one-click rollback), **update center** connected to the public GitHub repository Releases (check, details, background download with SHA-256 verification), `release-info.json` in the package, full patched engine source archive published with the release, checksums for package/source/exe;
 - Core 7: benchmark scene/route labels (City street, Driving, Interior) stored with every result, automatic 3-run benchmark mode with same duration/settings (closes the game and relaunches `PLAY_AMD.ps1` between runs), persisted multi-run summary (average FPS, average 1% low, worst 1% low, peak VRAM/temperature, average-FPS spread and 0–100 consistency score) in the `batches` list of `benchmarks\results.json`, scene-aware A/B comparison suggestions and mismatch warning, schema-2 results file preserving batches on result saves;
 - Core 8: Updates tab **Install update** button after download and SHA-256 verification; re-verifies the downloaded ZIP SHA-256, extracts into a unique secure staging folder (rejects `..`/absolute/empty entries, handles single top-level folder), validates required version files and release tag; saves pre-update copy under `recovery\pre-update-*`, refreshes current healthy snapshot before replacing; replaces only version items (engine, build/release info, shader sets, scripts, launcher files/folder, F10 theme) and verifies each by SHA-256 against the staging package; automatically restores pre-update files/removes new items on copy/verification failure; reloads the launcher by starting the updated instance and closing the old window; leaves saves, settings.ini, shader cache and unrelated mods untouched;
+- Core 9: Recovery tab **Automatic backup** interval selector (1/3/7 days, default 3) persisted as `autoBackupDays` in the launcher `config.json`; on launcher start and game exit Run game creates a full backup ZIP (`recovery-auto-<timestamp>.zip` with `"auto": true` manifest flag) when no automatic backup exists or more than the selected interval passed; keeps only the newest 5 automatic backups (`recovery-auto-*.zip`) and never deletes or counts manual backups (`recovery-*.zip`); displays selected interval, last automatic backup time and kept automatic count / 5 in the Recovery tab;
 - packaging an installable Windows x64 (x86-64-v3) build with install/rollback guides and test report.
+
+## Core 9: scheduled automatic backup with limited retention
+
+### What was added
+
+- `launcher/cyberpunk-rdna2-launcher.ps1`:
+  - `Normalize-AutoBackupDays`: accepts 1, 3 or 7 (else default 3).
+  - `Read-LauncherConfig` / `Write-LauncherConfig`: read/write `autoBackupDays` alongside `language` and `gameDir` in `config.json` (missing/invalid values normalize to 3).
+  - `New-RecoveryBackup`: new `-Auto` switch; automatic backups use filename `recovery-auto-<timestamp>.zip` and manifest field `"auto": true`, manual backups keep `recovery-<timestamp>.zip` with `"auto": false`; return object includes `Auto`.
+  - `Get-AutoBackupFiles`: lists `recovery-auto-*.zip` only, newest `LastWriteTime` first.
+  - `Remove-OldAutoBackups`: deletes automatic backups beyond the newest `Keep` (default 5); manual backup files are not matched/deleted.
+  - `Test-AutoBackupDue`: returns true when no last backup exists or elapsed days since last backup is greater than the selected interval.
+  - `Get-AutoBackupState`: returns count of automatic backups and the newest automatic backup time (from manifest `created`, fallback file time).
+  - `Format-AutoBackupDays` / `Get-AutoBackupIntervalDays`: localized interval label and normalized config interval.
+  - `Step-AutoBackupInterval`: cycles 1→3→7, saves `autoBackupDays` via `Write-LauncherConfig`, logs/status, refreshes Recovery UI.
+  - `Invoke-AutoBackup`: checks due state against `Get-AutoBackupState`/`Test-AutoBackupDue`, creates an automatic full backup with `-Auto`, prunes with `Remove-OldAutoBackups ... 5`, logs success/failure and updates Recovery tab; called on launcher Loaded and after Run game process exit in `Update-ProcessWatch` (not for benchmark auto-runs).
+  - UI: new `RecAutoTitle`/`RecAutoLabel`/`RecAutoPrevBtn`/`RecAutoText`/`RecAutoNextBtn`/`RecAutoInfoText` controls in the Recovery tab; interval selector saved to config; info shows last automatic backup time (or `Never`) and kept count / 5 with manual-backup note; stepper labels set in `Update-LanguageUi`; controls disabled while busy in `Set-Busy`/`Refresh-RecoveryUi`.
+  - `SelfTest` additions: interval normalization and config round-trip (default 3, saved 7 with language/gameDir), `Get-AutoBackupIntervalDays` valid/invalid config values, interval display string, `Test-AutoBackupDue` boundaries for never-run/1d/3d/7d, empty auto state, seven automatic backups with `recovery-auto-*` names + auto manifest flag versus manual backup filename/flag, state count/last time, retention removing exactly two oldest of seven while keeping newest five, manual backup preserved.
+  - Version label / fallback release tag Core 9; EN/FA keys for automatic backup section/status/log added.
+- `launcher/cyberpunk-rdna2-launcher.cs`: assembly/file version 9.0.0.0.
+- `tools/package-core.ps1`: Core 9 tag/zip/source names and `release-info.json` version Core 9; copies `BENCHMARK-RECOVERY-UPDATES.md`; creates `cyberpunk-rdna2-source-v3.1.1-core9.zip`; `SHA256SUMS.txt` for package/source/exe.
+- `.github/workflows/build-core.yml`: release title `cyberpunk-rdna2 Core 9 - Scheduled Automatic Backup (3.1.1)`; uploads package ZIP, source ZIP and `SHA256SUMS.txt` to `cyberpunk-rdna2-core-9`.
+- `docs/BENCHMARK-RECOVERY-UPDATES.md`, `LAUNCHER.md`, `CYBERPUNK-RDNA2-README.md`, `ROLLBACK.md`, `RELEASE-NOTES.md`, `TEST-REPORT.md` updated for Core 9 automatic backups and retention.
+
+### Validation
+
+- `powershell.exe -NoProfile -ExecutionPolicy Bypass -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root <repo>` (Windows PowerShell 5.1): all previous checks plus the Core 9 config/interval/due/retention/auto-vs-manual checks listed above.
+- `csc.exe` compiles the launcher stub with icon into the packaged exe during packaging; all Core 1–4 engine unit tests run; packaging produces the Core 9 package with `release-info.json`, the Core 9 source archive and `SHA256SUMS.txt`.
+
+### Limit
+
+No physical RX 6800 XT/Windows desktop was available in the build environment. Real startup/game-exit automatic backup execution in the WPF launcher (especially duration with a large shader cache), the new Automatic backup selector/info rendering, and config persistence on a real install were not observed on hardware; they are validated by SelfTest, XAML/JSON checks and Windows CI packaging. Real hardware confirmation of the in-launcher scheduled backup flow is still required.
 
 ## Core 8: automatic update install with pre-update rollback
 

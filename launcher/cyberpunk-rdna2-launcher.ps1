@@ -4909,12 +4909,12 @@ function Make-Ring([double]$Size, [string]$Hex, [double]$Dash, [double]$Thicknes
 
 function Make-PolyShape([string]$Points, [string]$Hex, [double]$Thickness, [double]$Angle) {
     $poly = New-Object System.Windows.Shapes.Polygon
-    $points = New-Object System.Windows.Media.PointCollection
+    $ptColl = New-Object System.Windows.Media.PointCollection
     foreach ($pair in ($Points -split ' ')) {
         $xy = $pair -split ','
-        $points.Add([System.Windows.Point]::new([double]$xy[0], [double]$xy[1])) | Out-Null
+        $ptColl.Add([System.Windows.Point]::new([double]$xy[0], [double]$xy[1])) | Out-Null
     }
-    $poly.Points = $points
+    $poly.Points = $ptColl
     $poly.Stroke = New-HexBrush $Hex
     $poly.StrokeThickness = $Thickness
     $poly.Fill = [System.Windows.Media.Brushes]::Transparent

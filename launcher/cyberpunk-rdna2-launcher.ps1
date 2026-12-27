@@ -1836,6 +1836,38 @@ function Invoke-SelfTest {
             if (-not (Test-Path -LiteralPath (Join-Path $script:AssetDir $asset) -PathType Leaf)) { throw "asset missing: $asset" }
         }
 
+        # cyberpunk-rdna2 start-script overlay: the scripts ship together (one script-set version) and carry the native
+        # shader auto-prepare (engine prepare before the game runs, same marker after a manual prepare).
+        $scriptsRoot = Join-Path $script:BuildRoot 'scripts'
+        $scriptSets = @{}
+        foreach ($name in @('PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1', 'START_CHECKS_AMD.ps1')) {
+            $file = Join-Path $scriptsRoot $name
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "scripts\$name missing" }
+            $setLine = $null
+            foreach ($line in @(Get-Content -LiteralPath $file -TotalCount 80)) {
+                if ($line -match '^# VICTORY-SCRIPT-SET: (\S+)\s*$') { $setLine = $Matches[1]; break }
+            }
+            if (-not $setLine) { throw "scripts\$name: script-set line missing" }
+            $scriptSets[$name] = $setLine
+        }
+        if (@($scriptSets.Values | Sort-Object -Unique).Count -ne 1) { throw 'start scripts have mixed script-set versions' }
+        foreach ($name in @('PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1', 'START_CHECKS_AMD.ps1')) {
+            $tokens = $null
+            $parseErrors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $scriptsRoot $name), [ref]$tokens, [ref]$parseErrors)
+            if ($parseErrors -and $parseErrors.Count -gt 0) { throw ("scripts\" + $name + " has a PowerShell syntax error: " + [string]$parseErrors[0].Message) }
+        }
+        $envScriptText = [IO.File]::ReadAllText((Join-Path $scriptsRoot 'ENV_AMD.ps1'), [Text.Encoding]::UTF8)
+        foreach ($needle in @('function Invoke-BogdyAutoPrepare', 'function Get-BogdyPrepareFingerprint', 'function Test-BogdyPreparedCache', 'function Save-BogdyPreparedCache', "ArgumentList @('prepare')", 'auto-prepare.json', 'VICTORY_AUTO_PREPARE')) {
+            if ($envScriptText -notmatch [regex]::Escape($needle)) { throw "ENV_AMD.ps1 missing auto-prepare part: $needle" }
+        }
+        $playScriptText = [IO.File]::ReadAllText((Join-Path $scriptsRoot 'PLAY_AMD.ps1'), [Text.Encoding]::UTF8)
+        foreach ($needle in @('Invoke-BogdyAutoPrepare', '-Skip:$SkipPreparation', 'native shader preparation first')) {
+            if ($playScriptText -notmatch [regex]::Escape($needle)) { throw "PLAY_AMD.ps1 missing auto-prepare part: $needle" }
+        }
+        $prepareScriptText = [IO.File]::ReadAllText((Join-Path $scriptsRoot 'PREPARE_AMD.ps1'), [Text.Encoding]::UTF8)
+        if ($prepareScriptText -notmatch [regex]::Escape('Save-BogdyPreparedCache')) { throw 'PREPARE_AMD.ps1 does not record the prepared marker' }
+
         $game = Join-Path $tempBase 'game'
         New-Item -ItemType Directory -Force -Path $game | Out-Null
         if (Test-GameFolder $game) { throw 'empty folder accepted as game folder' }
@@ -1918,7 +1950,7 @@ function Invoke-SelfTest {
         if ((Initialize-CyberTheme $seedRoot) -ne 'applied') { throw 'theme seed without settings.ini' }
         if ((Read-IniValues (Join-Path $seedMods 'settings.ini'))['theme_file'] -ne 'cyberpunk-rdna2.ini') { throw 'theme seed row' }
 
-        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install', 'rec_auto_title', 'rec_auto_info', 'rec_auto_interval_3', 'rdna2_quality', 'desc_rdna2_quality', 'upd_files_title', 'upd_download_source', 'upd_download_launcher', 'upd_download_sums', 'upd_file_package', 'upd_file_source', 'upd_file_launcher', 'upd_file_sums', 'upd_file_line', 'upd_file_missing', 'log_release_file_verified', 'log_release_file_downloaded')) {
+        foreach ($k in @('nav_benchmark', 'bench_title', 'bench_start', 'bench_rec_prefix', 'bench_reason_ps5', 'rec_backup_title', 'rec_scan', 'rec_rollback', 'upd_check', 'upd_download', 'bench_scene_label', 'bench_runs_label', 'bench_batch_format', 'bench_compare_scene_mismatch', 'upd_install', 'rec_auto_title', 'rec_auto_info', 'rec_auto_interval_3', 'rdna2_quality', 'desc_rdna2_quality', 'upd_files_title', 'upd_download_source', 'upd_download_launcher', 'upd_download_sums', 'upd_file_package', 'upd_file_source', 'upd_file_launcher', 'upd_file_sums', 'upd_file_line', 'upd_file_missing', 'log_release_file_verified', 'log_release_file_downloaded', 'status_shaders_preparing', 'status_shaders_ready', 'status_shaders_failed')) {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
@@ -2407,6 +2439,7 @@ $script:Backups = @()
 $script:BackupIndex = 0
 $script:ActiveProcess = $null
 $script:ActiveMode = ''
+$script:AutoMinimized = $false
 $script:ActiveOut = ''
 $script:ActiveErr = ''
 $script:OutOffset = 0
@@ -5165,25 +5198,50 @@ function Start-ToolProcess([string]$Mode) {
     $script:ActiveProcess = $proc
     $script:ActiveMode = $Mode
     $script:ActiveStartedAt = Get-Date
+    $script:AutoMinimized = $false
     $script:OutOffset = 0
     $script:ErrOffset = 0
     $script:ActiveOut = $out
     $script:ActiveErr = $err
     Set-Busy $true
     $script:ProcTimer.Start()
-    if ($Mode -eq 'run' -or $Mode -eq 'benchmark') {
-        $script:Window.WindowState = [System.Windows.WindowState]::Minimized
-    }
     return $true
+}
+
+function Get-PlayStatusKey([string]$Line) {
+    # PLAY_AMD.ps1's native shader preparation lines (ENV_AMD.ps1 Invoke-BogdyAutoPrepare) shown as launcher statuses.
+    if ($Line -match '^Shaders:\s*(.+)$') {
+        $msg = $Matches[1].Trim()
+        if ($msg -match '^(preparation finished|prepared for this start|cache is ready)') { return 'status_shaders_ready' }
+        if ($msg -match '^preparation exited') { return 'status_shaders_failed' }
+        if ($msg -match '^(preparing|still preparing)') { return 'status_shaders_preparing' }
+    }
+    return ''
 }
 
 function Update-ProcessWatch {
     if (-not $script:ActiveProcess) { $script:ProcTimer.Stop(); return }
     $txt = Read-NewProcessText $script:ActiveOut 'out'
-    if ($txt) { Add-Log $txt }
+    if ($txt) {
+        Add-Log $txt
+        foreach ($line in ($txt -split "\r?\n")) {
+            $statusKey = Get-PlayStatusKey $line
+            if ($statusKey) { Set-Status (T $statusKey) }
+        }
+    }
     $errTxt = Read-NewProcessText $script:ActiveErr 'err'
     if ($errTxt) { Add-Log $errTxt }
-    if (-not $script:ActiveProcess.HasExited) { return }
+    if (-not $script:ActiveProcess.HasExited) {
+        # The launcher stays visible while the shaders are prepared and minimizes once the engine/game process is up.
+        if (-not $script:AutoMinimized -and ($script:ActiveMode -eq 'run' -or $script:ActiveMode -eq 'benchmark')) {
+            $game = Get-Process -Name 'victory-amd', 'game_scarlett_master' -ErrorAction SilentlyContinue
+            if ($game) {
+                $script:AutoMinimized = $true
+                try { $script:Window.WindowState = [System.Windows.WindowState]::Minimized } catch { }
+            }
+        }
+        return
+    }
     $code = $script:ActiveProcess.ExitCode
     $txt = Read-NewProcessText $script:ActiveOut 'out'
     if ($txt) { Add-Log $txt }
@@ -5192,6 +5250,7 @@ function Update-ProcessWatch {
     $mode = $script:ActiveMode
     $startedAt = $script:ActiveStartedAt
     $wasAutoClosing = ($mode -eq 'benchmark' -and [bool]$script:BenchBatch.AutoClosing)
+    $script:AutoMinimized = $false
     $script:ActiveProcess = $null
     $script:ActiveMode = ''
     $script:ActiveStartedAt = $null

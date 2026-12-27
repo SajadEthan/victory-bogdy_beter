@@ -76,6 +76,14 @@ foreach ($set in 'shader-replace', 'shader-replace-amd') {
     Copy-Item -LiteralPath (Join-Path $artifact.FullName $set) -Destination $to -Recurse -Force
 }
 
+# cyberpunk-rdna2 start-script overlay: native shader auto-prepare before every play (PLAY/PREPARE/ENV share one
+# cache fingerprint, auto-prepare.json in the shader cache folder). The rest of the official scripts stay as shipped.
+$scriptsDst = Join-Path $package 'scripts'
+if (-not (Test-Path -LiteralPath $scriptsDst -PathType Container)) { throw 'The base package has no scripts folder.' }
+foreach ($script in 'PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1') {
+    Copy-Item -LiteralPath (Join-Path (Join-Path $RepoRoot 'scripts') $script) -Destination (Join-Path $scriptsDst $script) -Force
+}
+
 $docs = Join-Path $RepoRoot 'docs'
 Copy-Item -LiteralPath (Join-Path $docs 'CYBERPUNK-RDNA2-README.md') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-README.md') -Force
 Copy-Item -LiteralPath (Join-Path $docs 'RT-PRESETS.md') -Destination (Join-Path $package 'RT-PRESETS.md') -Force

@@ -1,0 +1,70 @@
+name: cyberpunk-rdna2 core repack (published package overlay)
+
+# When the upstream engine host is unreachable the engine build cannot clone it. This workflow repacks the published
+# Core 12 package with the files this repository overlays on it (start scripts with the native shader auto-prepare,
+# launcher script/lang and docs) and publishes it to the same release.
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/repack-core.yml'
+      - 'scripts/PLAY_AMD.ps1'
+      - 'scripts/PREPARE_AMD.ps1'
+      - 'scripts/ENV_AMD.ps1'
+      - 'launcher/**'
+      - 'tools/repack-core.ps1'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cyberpunk-rdna2-repack-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  repack:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Repack the published Core 12 package with this repository's overlay
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pwsh -NoProfile -File tools\repack-core.ps1 -RepoRoot (Get-Location).Path -Dist (Join-Path (Get-Location) 'dist')
+
+      - name: Publish repacked assets
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $meta = Get-Content -LiteralPath dist\release-meta.json -Raw | ConvertFrom-Json
+          $tag = $meta.tag
+          $zip = Join-Path dist $meta.zip
+          $sourceZip = Join-Path dist $meta.source_zip
+          $launcherZip = Join-Path dist $meta.launcher_zip
+          if (-not (Test-Path -LiteralPath $sourceZip -PathType Leaf)) {
+            gh release download $tag --pattern $meta.source_zip --dir dist --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $notes = 'docs\RELEASE-NOTES.md'
+          gh release upload $tag $zip $sourceZip $launcherZip dist\SHA256SUMS.txt --clobber
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          gh release edit $tag --notes-file $notes
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $launcherTag = 'cyberpunk-rdna2-launcher-standalone'
+          $launcherTitle = 'cyberpunk-rdna2 Launcher Standalone (Core 12)'
+          $launcherExists = $false
+          gh release view $launcherTag --json tagName 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { $launcherExists = $true }
+          if ($launcherExists) {
+            gh release upload $launcherTag $launcherZip --clobber
+            gh release edit $launcherTag --title $launcherTitle
+          } else {
+            gh release create $launcherTag $launcherZip --title $launcherTitle --prerelease
+          }

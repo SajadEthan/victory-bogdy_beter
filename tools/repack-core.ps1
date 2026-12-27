@@ -47,7 +47,7 @@ foreach ($script in 'PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1', 'engine-sw
     }
 }
 
-# Launcher script, strings and compiled stub.
+# Launcher: compiled C# WPF application (.NET Framework 4.x, built with csc.exe), strings and layout.
 $launcherSrc = Join-Path $RepoRoot 'launcher'
 $launcherDst = Join-Path $package 'launcher'
 if (-not (Test-Path -LiteralPath $launcherDst -PathType Container)) { New-Item -ItemType Directory -Force $launcherDst | Out-Null }
@@ -58,14 +58,13 @@ foreach ($sub in 'lang') {
     if (Test-Path -LiteralPath $to) { Remove-Item -LiteralPath $to -Recurse -Force }
     Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
 }
-Copy-Item -LiteralPath (Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.ps1') -Destination (Join-Path $package 'cyberpunk-rdna2-launcher.ps1') -Force
-$csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'csc.exe (.NET Framework 4.x) was not found.' }
-$launcherIcon = Join-Path $launcherDst 'assets\icon.ico'
+Copy-Item -LiteralPath (Join-Path $launcherSrc 'CYBERPUNK-RDNA2-LAUNCHER.cmd') -Destination (Join-Path $package 'CYBERPUNK-RDNA2-LAUNCHER.cmd') -Force
+$stalePs1 = Join-Path $package 'cyberpunk-rdna2-launcher.ps1'
+if (Test-Path -LiteralPath $stalePs1 -PathType Leaf) { Remove-Item -LiteralPath $stalePs1 -Force }
 $launcherExe = Join-Path $package 'cyberpunk-rdna2-launcher.exe'
-& $csc /nologo /target:winexe /r:System.dll "/win32icon:$launcherIcon" "/out:$launcherExe" (Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.cs')
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher stub did not compile.' }
+& (Join-Path $RepoRoot 'tools\build-launcher.ps1') -RepoRoot $RepoRoot -OutDir $package
+if (-not (Test-Path -LiteralPath $launcherExe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher did not compile.' }
+if (-not (Test-Path -LiteralPath (Join-Path $package 'cyberpunk-rdna2-launcher.xaml') -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher .xaml is missing.' }
 
 # Docs.
 foreach ($doc in 'CYBERPUNK-RDNA2-README.md', 'RT-PRESETS.md', 'FSR-FG-RDNA2.md', 'QUALITY-RDNA2.md', 'LAUNCHER.md', 'BENCHMARK-RECOVERY-UPDATES.md', 'ROLLBACK.md', 'TEST-REPORT.md') {
@@ -89,7 +88,7 @@ $zip = Join-Path $Dist $zipName
 # Standalone launcher-only ZIP, as package-core.ps1 makes it.
 $launcherStage = Join-Path $work 'launcher-standalone'
 New-Item -ItemType Directory -Force -Path $launcherStage | Out-Null
-foreach ($item in 'cyberpunk-rdna2-launcher.exe', 'cyberpunk-rdna2-launcher.ps1', 'CYBERPUNK-RDNA2-LAUNCHER.cmd') {
+foreach ($item in 'cyberpunk-rdna2-launcher.exe', 'cyberpunk-rdna2-launcher.xaml', 'CYBERPUNK-RDNA2-LAUNCHER.cmd') {
     Copy-Item -LiteralPath (Join-Path $package $item) -Destination (Join-Path $launcherStage $item) -Force
 }
 foreach ($sub in 'assets', 'lang', 'theme') {

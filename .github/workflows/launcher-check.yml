@@ -7,12 +7,14 @@ on:
       - '.github/workflows/launcher-check.yml'
       - 'brand/**'
       - 'launcher/**'
+      - 'tools/build-launcher.ps1'
   pull_request:
     branches: [ 'cyberpunk-rdna2' ]
     paths:
       - '.github/workflows/launcher-check.yml'
       - 'brand/**'
       - 'launcher/**'
+      - 'tools/build-launcher.ps1'
   workflow_dispatch:
 
 permissions:
@@ -42,56 +44,49 @@ jobs:
         shell: pwsh
         run: python brand\make_launcher_assets.py launcher
 
-      - name: Run launcher self-test (Windows PowerShell 5.1, STA)
+      - name: Build C# WPF launcher
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File tools\build-launcher.ps1 -RepoRoot (Get-Location).Path -OutDir (Join-Path (Get-Location) 'launcher-build')
+
+      - name: Run launcher self-test (compiled C# WPF launcher)
         shell: pwsh
         run: |
           $root = (Get-Location).Path
-          $script = Join-Path $root 'launcher\cyberpunk-rdna2-launcher.ps1'
-          $attempts = 0
-          $hung = $false
-          $lastCode = 1
-          while ($attempts -lt 2) {
-            $attempts++
-            $out = Join-Path $root ("selftest-out-" + [string]$attempts + ".txt")
-            $err = Join-Path $root ("selftest-err-" + [string]$attempts + ".txt")
-            $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script + '" -SelfTest -Root "' + $root + '"'
-            $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $arg -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-            $deadline = (Get-Date).AddMinutes(6)
-            while (-not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 10 }
-            $hung = $false
-            if (-not $p.HasExited) {
-              $hung = $true
-              Write-Host ("SELF-TEST HUNG (attempt " + [string]$attempts + "): no exit within 6 minutes; killing process.")
-              Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
-              Start-Sleep -Seconds 3
-            } else {
-              $lastCode = $p.ExitCode
-              Write-Host ("self-test attempt " + [string]$attempts + " exited with code " + [string]$lastCode)
-            }
-            Write-Host ("--- self-test stdout (attempt " + [string]$attempts + ") ---")
-            if (Test-Path -LiteralPath $out) { Get-Content -LiteralPath $out }
-            Write-Host ("--- self-test stderr (attempt " + [string]$attempts + ") ---")
-            if (Test-Path -LiteralPath $err) { Get-Content -LiteralPath $err }
-            if (-not $hung -and $lastCode -eq 0) { break }
+          $exe = Join-Path $root 'launcher-build\cyberpunk-rdna2-launcher.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The compiled launcher exe is missing.' }
+          $out = Join-Path $root 'selftest-out.txt'
+          $err = Join-Path $root 'selftest-err.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--selftest --root "' + $root + '"') -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          $deadline = (Get-Date).AddMinutes(6)
+          while (-not $p.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 5 }
+          if (-not $p.HasExited) {
+            Write-Host 'SELF-TEST HUNG: no exit within 6 minutes; killing process.'
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            exit 1
           }
-          if ($hung) { exit 1 }
-          if ($lastCode -ne 0) { exit $lastCode }
+          Write-Host ("self-test exited with code " + [string]$p.ExitCode)
+          Write-Host '--- self-test stdout ---'
+          if (Test-Path -LiteralPath $out) { Get-Content -LiteralPath $out }
+          Write-Host '--- self-test stderr ---'
+          if (Test-Path -LiteralPath $err) { Get-Content -LiteralPath $err }
+          exit $p.ExitCode
 
       - name: Smoke test launcher window start
         shell: pwsh
         run: |
           $root = (Get-Location).Path
-          $script = Join-Path $root 'launcher\cyberpunk-rdna2-launcher.ps1'
+          $exe = Join-Path $root 'launcher-build\cyberpunk-rdna2-launcher.exe'
           $out = Join-Path $root 'smoke-out.txt'
           $err = Join-Path $root 'smoke-err.txt'
-          $arg = '-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "' + $script + '" -Root "' + $root + '"'
-          $p = Start-Process -FilePath 'powershell.exe' -ArgumentList $arg -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          $log = Join-Path $env:LOCALAPPDATA 'VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log'
+          if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue }
+          $p = Start-Process -FilePath $exe -ArgumentList ('--root "' + $root + '"') -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
           Start-Sleep -Seconds 12
           $alive = -not $p.HasExited
           if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
           else { Write-Host "Launcher process exited early with code $($p.ExitCode)" }
           Write-Host "ALIVE_AFTER_12S=$alive"
-          $log = Join-Path $env:LOCALAPPDATA 'VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log'
           $logText = ''
           if (Test-Path -LiteralPath $log) {
             $logText = [IO.File]::ReadAllText($log)
@@ -111,24 +106,21 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Set-StrictMode -Version Latest
-          $dist = Join-Path (Get-Location) 'dist'
-          $stage = Join-Path (Get-Location) 'launcher-stage'
+          $root = (Get-Location).Path
+          $dist = Join-Path $root 'dist'
+          $stage = Join-Path $root 'launcher-stage'
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
           New-Item -ItemType Directory -Force -Path $dist, $stage | Out-Null
-          $launcherSrc = Join-Path (Get-Location) 'launcher'
-          foreach ($item in 'cyberpunk-rdna2-launcher.ps1', 'CYBERPUNK-RDNA2-LAUNCHER.cmd') {
-            Copy-Item -LiteralPath (Join-Path $launcherSrc $item) -Destination (Join-Path $stage $item) -Force
-          }
+          $launcherSrc = Join-Path $root 'launcher'
+          pwsh -NoProfile -File tools\build-launcher.ps1 -RepoRoot $root -OutDir $stage
+          Copy-Item -LiteralPath (Join-Path $launcherSrc 'CYBERPUNK-RDNA2-LAUNCHER.cmd') -Destination (Join-Path $stage 'CYBERPUNK-RDNA2-LAUNCHER.cmd') -Force
           foreach ($sub in 'assets', 'lang', 'theme') {
             $to = Join-Path $stage ('launcher\' + $sub)
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $to) | Out-Null
             Copy-Item -LiteralPath (Join-Path $launcherSrc $sub) -Destination $to -Recurse -Force
           }
-          $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-          if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-          if (-not (Test-Path -LiteralPath $csc -PathType Leaf)) { throw 'csc.exe (.NET Framework 4.x) was not found.' }
           $exe = Join-Path $stage 'cyberpunk-rdna2-launcher.exe'
-          & $csc /nologo /target:winexe /r:System.dll "/win32icon:$(Join-Path $launcherSrc 'assets\icon.ico')" "/out:$exe" (Join-Path $launcherSrc 'cyberpunk-rdna2-launcher.cs')
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher stub did not compile.' }
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'The cyberpunk-rdna2 launcher did not compile.' }
           $info = [ordered]@{
             tag = 'cyberpunk-rdna2-core-12'; version = 'Core 12'; brand = 'cyberpunk-rdna2'; engine = '3.1.1';
             launcher_archive = 'cyberpunk-rdna2-launcher-standalone-core12.zip';

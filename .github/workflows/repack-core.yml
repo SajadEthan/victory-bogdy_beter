@@ -15,6 +15,7 @@ on:
       - 'scripts/default-settings.ini'
       - 'launcher/**'
       - 'tools/repack-core.ps1'
+      - 'tools/build-launcher.ps1'
       - 'docs/**'
   workflow_dispatch:
 

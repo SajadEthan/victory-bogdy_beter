@@ -4,9 +4,10 @@
 
 ## فایل‌های بسته
 
-- `cyberpunk-rdna2-launcher.exe` — اجراکنندهٔ دسکتاپ (WinExe با آیکون و مشخصات محصول `cyberpunk-rdna2`؛ اسکریپت WPF را با Windows PowerShell اجرا می‌کند).
-- `CYBERPUNK-RDNA2-LAUNCHER.cmd` — اجرای جایگزین بدون exe.
-- `cyberpunk-rdna2-launcher.ps1` — خود لانچر (WPF، رابط فارسی/انگلیسی، پس‌زمینهٔ متحرک شهر نئونی).
+- `cyberpunk-rdna2-launcher.exe` — خودِ لانچر: برنامهٔ کامپایل‌شدهٔ **C# WPF** (روی .NET Framework 4.x که در ویندوز ۱۰/۱۱ هست؛ با `tools/build-launcher.ps1` و `csc.exe` ساخته می‌شود). پاورشل فقط برای اجرای اسکریپت‌های خود بازی (`scripts\PLAY_AMD.ps1` / `PREPARE_AMD.ps1`) استفاده می‌شود نه برای رابط کاربری لانچر.
+- `cyberpunk-rdna2-launcher.xaml` — چیدمان پنجرهٔ WPF که برنامهٔ C# در زمان اجرا می‌خواند.
+- `CYBERPUNK-RDNA2-LAUNCHER.cmd` — اجرای جایگزین (همان exe را باز می‌کند).
+- سورس C# لانچر در مخزن پروژه: `launcher/src/*.cs` (Core، Bench، Recovery، Updates، MainWindow/UiTabs، SelfTest، Program).
 - `launcher/lang/en.json` و `launcher/lang/fa.json` — متن‌های رابط انگلیسی و فارسی.
 - `launcher/assets/` — لوگوی نئونی V با نخل و خط آسمان شهر + نوشتهٔ `CYBERPUNK-RDNA2`، آیکون ico، بنر شهر نئونی، پلاک انتخاب نئونی و پس‌زمینهٔ شهری. این تصاویر در بیلد از روی نشان ارسالی بازسازی می‌شوند (`brand/make_launcher_assets.py`).
 - تم F10 در `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` (مطابق `menu_theme.rs` و ساختار بستهٔ اصلی بوجدی؛ پوشهٔ قدیمی `mods\BogdyMunu` هم در صورت وجود پشتیبانی می‌شود) همراه با پوشهٔ `cyberpunk-rdna2\` (لوگو، بنر، پس‌زمینه، پلاک انتخاب).

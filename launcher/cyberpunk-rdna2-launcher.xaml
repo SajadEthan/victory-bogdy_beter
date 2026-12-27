@@ -1,0 +1,697 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Name="MainWindow" Title="cyberpunk-rdna2 Launcher"
+        Width="1360" Height="820" MinWidth="1000" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" Background="#04020A"
+        ResizeMode="CanResize" ShowInTaskbar="True" FontFamily="Segoe UI"
+        UseLayoutRounding="True" SnapsToDevicePixels="True">
+  <Window.Resources>
+    <Style x:Key="NeonButton" TargetType="Button">
+      <Setter Property="Background" Value="#1A0D33"/>
+      <Setter Property="Foreground" Value="#F7F2FF"/>
+      <Setter Property="BorderBrush" Value="#FF2EA6"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="11,6"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" CornerRadius="8" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="BorderBrush" Value="#7FEAFF"/>
+                <Setter TargetName="bd" Property="Background" Value="#2C1250"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#FF2EA6"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#FFD3EC"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Opacity" Value="0.35"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+      <Style.Triggers>
+        <Trigger Property="IsPressed" Value="True">
+          <Setter Property="Foreground" Value="#08040F"/>
+        </Trigger>
+      </Style.Triggers>
+    </Style>
+    <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
+      <Setter Property="Height" Value="46"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="BorderBrush" Value="#7FEAFF"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="Background" Value="#3A1356"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
+    <Style x:Key="MiniButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
+      <Setter Property="Width" Value="28"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MinHeight" Value="0"/>
+    </Style>
+    <Style x:Key="PresetButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="BorderBrush" Value="#66FF2EA6"/>
+      <Setter Property="Background" Value="#1E0D36"/>
+    </Style>
+    <Style x:Key="NavButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#CFC0E6"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#22FFFFFF"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#335CE8FF"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#33FF2EA6"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Opacity" Value="0.35"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="GlassPanel" TargetType="Border">
+      <Setter Property="Background" Value="#C60B0618"/>
+      <Setter Property="BorderBrush" Value="#3D7FEAFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="12"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+    <Style x:Key="InnerCard" TargetType="Border">
+      <Setter Property="Background" Value="#73080514"/>
+      <Setter Property="BorderBrush" Value="#24FFFFFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="9"/>
+      <Setter Property="Padding" Value="9,7"/>
+    </Style>
+    <Style x:Key="SectionHeader" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#7FEAFF"/>
+      <Setter Property="Margin" Value="2,0,0,7"/>
+    </Style>
+    <Style x:Key="SmallText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="10.5"/>
+      <Setter Property="Foreground" Value="#B9A7CC"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="MetricValue" TargetType="TextBlock">
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontWeight" Value="Bold"/>
+      <Setter Property="FontSize" Value="19"/>
+      <Setter Property="Foreground" Value="#5CE8FF"/>
+    </Style>
+    <Style x:Key="BodyText" TargetType="TextBlock">
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="Foreground" Value="#E6DCF5"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Focusable="False">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border Background="#665CE8FF" CornerRadius="4" Margin="1"/>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ToolTip">
+      <Setter Property="Background" Value="#F0080514"/>
+      <Setter Property="Foreground" Value="#F7F2FF"/>
+      <Setter Property="BorderBrush" Value="#885CE8FF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="11"/>
+    </Style>
+  </Window.Resources>
+  <Border x:Name="OuterFrame" CornerRadius="18" BorderThickness="1.5" BorderBrush="#993B1A66" Background="#FA04020A">
+    <Border.Effect>
+      <DropShadowEffect Color="#B0FF2EA6" BlurRadius="34" ShadowDepth="0" Opacity="0.42"/>
+    </Border.Effect>
+    <Grid ClipToBounds="True">
+      <Canvas x:Name="BgCanvas" ClipToBounds="True"/>
+      <Rectangle x:Name="AuroraRect" IsHitTestVisible="False">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+            <GradientStop Color="#CC07040F" Offset="0"/>
+            <GradientStop Color="#A61B0B3A" Offset="0.45"/>
+            <GradientStop Color="#B810041E" Offset="0.72"/>
+            <GradientStop Color="#F204020A" Offset="1"/>
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Canvas x:Name="FxCanvas" IsHitTestVisible="False" ClipToBounds="True"/>
+      <Grid x:Name="RootGrid">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="70"/>
+          <RowDefinition Height="40"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="44"/>
+        </Grid.RowDefinitions>
+        <Border Grid.Row="0" Background="#E80C0618" BorderBrush="#335CE8FF" BorderThickness="0,0,0,1">
+          <Grid Margin="16,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="TitleBrandPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight" Background="Transparent">
+              <Border Background="#14FFFFFF" BorderBrush="#44FF2EA6" BorderThickness="1" CornerRadius="12" Padding="10,6" Margin="0,0,12,0">
+                <Image x:Name="HeaderLogo" Height="38" MaxWidth="300" Stretch="Uniform" VerticalAlignment="Center"/>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="HeaderBrand" Text="cyberpunk-rdna2" FontFamily="Bahnschrift" FontWeight="Bold" FontSize="20" Foreground="#F7F2FF"/>
+                <TextBlock x:Name="HeaderHint" Style="{StaticResource SmallText}" Foreground="#FF7FB0" FontFamily="Consolas" FontSize="10"/>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border x:Name="ThemeBadgeBorder" Background="#1AFFFFFF" BorderBrush="#555CE8FF" BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
+                <TextBlock x:Name="ThemeBadge" FontSize="10.5" Foreground="#7FEAFF"/>
+              </Border>
+              <Button x:Name="LangEnBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,4,0"/>
+              <Button x:Name="LangFaBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,10,0"/>
+              <Button x:Name="MinBtn" Style="{StaticResource MiniButton}" Margin="0,0,4,0"/>
+              <Button x:Name="MaxBtn" Style="{StaticResource MiniButton}" Margin="0,0,4,0"/>
+              <Button x:Name="CloseBtn" Style="{StaticResource MiniButton}" BorderBrush="#CCFF5C7A" Margin="0,0,0,0"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Background="#B8080512" BorderBrush="#225CE8FF" BorderThickness="0,0,0,1">
+          <Grid Margin="14,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="NavPanel" Grid.Column="0" Orientation="Horizontal" Margin="0" VerticalAlignment="Center">
+              <Button x:Name="NavMainBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavAdvancedBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavBenchBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavRecoveryBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavUpdateBtn" Style="{StaticResource NavButton}"/>
+            </StackPanel>
+            <TextBlock x:Name="NavHintRight" Grid.Column="1" VerticalAlignment="Center" FontFamily="Consolas" FontSize="10" Foreground="#806D95" Text="RDNA 2 // RX 6800 XT"/>
+          </Grid>
+        </Border>
+        <Grid x:Name="ContentGrid" Grid.Row="2" Margin="14,10,14,8">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="310"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="GameSectionTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="GameFolderLabel" FontSize="10.5" Foreground="#B9A7CC"/>
+                <Border Background="#66070410" BorderBrush="#335CE8FF" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,4,0,7">
+                  <TextBlock x:Name="GamePathText" FontSize="10.5" Foreground="#F7F2FF" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"/>
+                </Border>
+                <Grid Margin="0,0,0,10">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Button x:Name="DetectBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="BrowseBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="PresetsSectionTitle" Style="{StaticResource SectionHeader}"/>
+                <Button x:Name="PresetSeriesSBtn" Style="{StaticResource PresetButton}" Margin="0,0,0,2"/>
+                <TextBlock x:Name="PresetSeriesSDesc" Style="{StaticResource SmallText}" Margin="3,0,0,7"/>
+                <Button x:Name="PresetPS5Btn" Style="{StaticResource PresetButton}" Margin="0,0,0,2"/>
+                <TextBlock x:Name="PresetPS5Desc" Style="{StaticResource SmallText}" Margin="3,0,0,7"/>
+                <Button x:Name="PresetPS5ProBtn" Style="{StaticResource PresetButton}" Margin="0,0,0,2"/>
+                <TextBlock x:Name="PresetPS5ProDesc" Style="{StaticResource SmallText}" Margin="3,0,0,10"/>
+                <TextBlock x:Name="BackupsLabel" Style="{StaticResource SectionHeader}"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
+                  <Button x:Name="BackupPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#80070410" BorderBrush="#44A85CFF" BorderThickness="1" CornerRadius="7" Margin="4,0">
+                    <TextBlock x:Name="BackupNameText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,3"/>
+                  </Border>
+                  <Button x:Name="BackupNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <Grid Margin="0,0,0,9">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <Button x:Name="BackupBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RestoreBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <Button x:Name="ApplyBtn" Style="{StaticResource AccentButton}" Margin="0,0,0,7" Background="#2F1050" BorderBrush="#A85CFF"/>
+                <Button x:Name="PrepareBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,7" Height="34"/>
+                <Button x:Name="RunBtn" Style="{StaticResource AccentButton}" FontSize="16"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="UpscaleSectionTitle" Style="{StaticResource SectionHeader}"/>
+                <StackPanel x:Name="UpscaleRows"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="4" Style="{StaticResource GlassPanel}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="132"/>
+              </Grid.RowDefinitions>
+              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                  <TextBlock x:Name="QualitySectionTitle" Style="{StaticResource SectionHeader}"/>
+                  <StackPanel x:Name="QualityRows"/>
+                </StackPanel>
+              </ScrollViewer>
+              <TextBlock x:Name="LogTitle" Grid.Row="1" Style="{StaticResource SectionHeader}" Margin="2,8,0,5"/>
+              <Border Grid.Row="2" Background="#CD04020A" BorderBrush="#335CE8FF" BorderThickness="1" CornerRadius="9" Padding="6">
+                <TextBox x:Name="LogBox" IsReadOnly="True" Background="Transparent" Foreground="#B9E9FF" BorderThickness="0"
+                         FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
+              </Border>
+            </Grid>
+          </Border>
+        </Grid>
+        <Grid x:Name="AdvancedPanel" Grid.Row="2" Margin="14,10,14,8" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <StackPanel Grid.Row="0">
+                <TextBlock x:Name="AdvTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="AdvIntro" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="2,0,0,8"/>
+              </StackPanel>
+              <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                <TextBlock x:Name="AdvFilterLabel" Style="{StaticResource SmallText}" Margin="2,0,0,3"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBox x:Name="AdvFilterBox" Grid.Column="0" Background="#80070410" Foreground="#F7F2FF" BorderBrush="#445CE8FF" BorderThickness="1"
+                           Padding="7,5" FontSize="11.5" FontFamily="Segoe UI" CaretBrush="#5CE8FF"/>
+                  <Button x:Name="AdvFilterClearBtn" Grid.Column="2" Style="{StaticResource NeonButton}" Padding="9,4"/>
+                </Grid>
+              </StackPanel>
+              <ListBox x:Name="AdvCategoryList" Grid.Row="2" Background="Transparent" BorderThickness="0" Foreground="#E6DCF5"
+                       FontFamily="Bahnschrift" FontSize="12.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto" Padding="0">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="10,8"/>
+                    <Setter Property="Foreground" Value="#D8C9EA"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Margin" Value="0,0,0,3"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                          <Border x:Name="bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                                  BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="bd" Property="Background" Value="#18FFFFFF"/>
+                              <Setter TargetName="bd" Property="BorderBrush" Value="#335CE8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                              <Setter TargetName="bd" Property="Background" Value="#33FF2EA6"/>
+                              <Setter TargetName="bd" Property="BorderBrush" Value="#AA7FEAFF"/>
+                              <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+              </ListBox>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                  <TextBlock x:Name="AdvSectionTitle" Style="{StaticResource SectionHeader}"/>
+                  <StackPanel x:Name="AdvRows"/>
+                </StackPanel>
+              </ScrollViewer>
+              <TextBlock x:Name="AdvCountText" Grid.Row="1" Style="{StaticResource SmallText}" Margin="2,8,0,0"/>
+            </Grid>
+          </Border>
+        </Grid>
+        <Grid x:Name="BenchmarkPanel" Grid.Row="2" Margin="12,8,12,6" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="390"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="BenchTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="BenchIntro" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BenchDurPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchDurText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="BenchDurNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="BenchSceneLabel" Style="{StaticResource SmallText}" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BenchScenePrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchSceneText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="BenchSceneNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="BenchRunsLabel" Style="{StaticResource SmallText}" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="BenchRunsPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchRunsText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="BenchRunsNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <Button x:Name="BenchStartBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,6" Background="#2A0B2A" BorderBrush="#5CE8FF"/>
+                <TextBlock x:Name="BenchProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="BenchRecTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="BenchRecText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
+                <Button x:Name="BenchApplyRecBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="BenchSavedTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="BenchSavedCountText" Style="{StaticResource SmallText}" Margin="0,0,0,4"/>
+                <Grid Margin="0,0,0,4">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="BenchSelALabel" Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="#FF6B9E" Margin="0,0,6,0"/>
+                  <Button x:Name="BenchPrevABtn" Grid.Column="1" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="2" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchSelAText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                  </Border>
+                  <Button x:Name="BenchNextABtn" Grid.Column="3" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <TextBlock x:Name="BenchSelBLabel" Grid.Column="0" VerticalAlignment="Center" FontSize="11" Foreground="#FF6B9E" Margin="0,0,6,0"/>
+                  <Button x:Name="BenchPrevBBtn" Grid.Column="1" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="2" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="BenchSelBText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                  </Border>
+                  <Button x:Name="BenchNextBBtn" Grid.Column="3" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="BenchCompareText" Style="{StaticResource BodyText}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="BenchMetricsTitle" Style="{StaticResource SectionHeader}"/>
+                <UniformGrid Columns="2" Margin="0,0,0,8">
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchAvgLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchAvgText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchLowLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchLowText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchMinLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchMinText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchP99Label" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchP99Text" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchVramLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchVramText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchTempLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchTempText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchPowerLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchPowerText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Background="#140A24" BorderBrush="#5CE8FF22" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,6,6">
+                    <StackPanel>
+                      <TextBlock x:Name="BenchFramesLabel" Style="{StaticResource SmallText}"/>
+                      <TextBlock x:Name="BenchFramesText" Style="{StaticResource MetricValue}" Text="--"/>
+                    </StackPanel>
+                  </Border>
+                </UniformGrid>
+                <TextBlock x:Name="BenchDetailText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="BenchBatchTitle" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
+                <TextBlock x:Name="BenchBatchText" Style="{StaticResource BodyText}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="BenchSensorNote" Style="{StaticResource SmallText}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Grid x:Name="RecoveryPanel" Grid.Row="2" Margin="12,8,12,6" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="RecBackupTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="RecBackupInfo" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,5">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="RecNameText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,2"/>
+                  </Border>
+                  <Button x:Name="RecNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecBackupDetails" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecCreateBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RecRestoreBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <Button x:Name="RecOpenFolderBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RecAutoTitle" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
+                <TextBlock x:Name="RecAutoLabel" Style="{StaticResource SmallText}" Margin="0,0,0,2"/>
+                <Grid Margin="0,0,0,5">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="30"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="30"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecAutoPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
+                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
+                    <TextBlock x:Name="RecAutoText" FontSize="11.5" FontWeight="SemiBold" Foreground="#5CE8FF" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <Button x:Name="RecAutoNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecAutoInfoText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="RecStatusText" Style="{StaticResource BodyText}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="RecCrashTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="RecCrashInfo" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <Grid Margin="0,0,0,6">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecScanBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RecOpenReportBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecCrashDetails" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="RecHealthyTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="RecHealthyInfo" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="RecSaveHealthyBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="RecRollbackBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="RecHealthyNote" Style="{StaticResource SmallText}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Grid x:Name="UpdatePanel" Grid.Row="2" Margin="12,8,12,6" Visibility="Collapsed">
+          <Border Style="{StaticResource GlassPanel}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+              <StackPanel>
+                <TextBlock x:Name="UpdTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdRepoText" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                <TextBlock x:Name="UpdCurrentTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdCurrentText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="UpdCheckBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdOpenReleaseBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdDownloadBtn" Grid.Column="4" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="UpdStatusText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <TextBlock x:Name="UpdLatestTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdLatestText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <TextBlock x:Name="UpdFilesTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="UpdFilesText" Style="{StaticResource BodyText}" Margin="0,0,0,8"/>
+                <Grid Margin="0,0,0,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="*"/>
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="UpdDownloadSourceBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdDownloadLauncherBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
+                  <Button x:Name="UpdDownloadSumsBtn" Grid.Column="4" Style="{StaticResource NeonButton}"/>
+                </Grid>
+                <TextBlock x:Name="UpdProgressText" Style="{StaticResource BodyText}" Margin="0,0,0,10"/>
+                <Button x:Name="UpdInstallBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,8" Background="#2A0B2A" BorderBrush="#5CE8FF"/>
+                <Button x:Name="UpdOpenFolderBtn" Style="{StaticResource NeonButton}"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+        <Border Grid.Row="3" Background="#E00A0618" BorderBrush="#FF2EA644" BorderThickness="0,1,0,0">
+          <Grid Margin="14,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Border Grid.Column="0" Width="7" Height="7" CornerRadius="4" Background="#5CE8FF" VerticalAlignment="Center" Margin="0,0,8,0"/>
+            <TextBlock x:Name="StatusText" Grid.Column="1" VerticalAlignment="Center" FontSize="11.5" Foreground="#F7F2FF" TextTrimming="CharacterEllipsis"/>
+            <TextBlock x:Name="StatusBrand" Grid.Column="2" VerticalAlignment="Center" FontFamily="Bahnschrift" FontSize="10.5" Foreground="#FF6B9E" Text="cyberpunk-rdna2"/>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+  </Border>
+</Window>

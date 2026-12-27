@@ -110,11 +110,15 @@ jobs:
           git add -A
           git commit -m 'cyberpunk-rdna2 RDNA 2 stable core overlay'
 
-      - name: Run cyberpunk-rdna2 launcher self-test (Windows PowerShell 5.1)
+      - name: Run cyberpunk-rdna2 launcher self-test (compiled C# WPF launcher)
         shell: pwsh
         run: |
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File launcher\cyberpunk-rdna2-launcher.ps1 -SelfTest -Root $PWD.Path
+          $root = (Get-Location).Path
+          pwsh -NoProfile -File tools\build-launcher.ps1 -RepoRoot $root -OutDir (Join-Path $root 'launcher-build')
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $exe = Join-Path $root 'launcher-build\cyberpunk-rdna2-launcher.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--selftest --root "' + $root + '"') -PassThru -Wait
+          if ($p.ExitCode) { Write-Error ("launcher self-test failed with exit code " + [string]$p.ExitCode); exit $p.ExitCode }
 
       - name: Install pinned Rust toolchain
         shell: pwsh

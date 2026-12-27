@@ -399,6 +399,12 @@ $script:ChoiceQuality = @('default', 'low', 'medium', 'high', 'ultra')
 $script:ChoiceSwitch = @('default', 'off', 'on')
 $script:ChoiceSize = @('default', '5120x1440', '3840x2400', '3840x2160', '3840x1600', '3440x1440', '2560x1600', '2560x1440', '2560x1080', '1920x1200', '1920x1080', '1680x1050', '1664x936', '1280x800', '1280x720')
 $script:ChoiceExposure = @('default', '-2.0', '-1.5', '-1.0', '-0.75', '-0.5', '-0.25', '0.0', '+0.25', '+0.5', '+0.75', '+1.0', '+1.5', '+2.0')
+$script:ChoiceDensity = @('default', '0%', '10%', '25%', '40%', '50%', '65%', '75%', '85%', '100%', '125%', '150%')
+$script:ChoiceDrawScale = @('default', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%', '125%', '150%')
+$script:ChoiceLodScale = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2', '4')
+$script:ChoiceFov = @('default') + @(70..120 | ForEach-Object { [string]$_ })
+$script:ChoiceGamma = @('default') + @(0..30 | ForEach-Object { [string]$_ })
+$script:ChoicePad = @('default', 'A', 'B', 'X', 'Y', 'LB', 'RB', 'LS', 'RS', 'View', 'Menu', 'Up', 'Down', 'Left', 'Right')
 $script:SettingDefs = @(
     @{ Key = 'upscaler'; Section = 'upscale'; Label = 'upscaler'; Desc = 'desc_upscaler'; Choices = @('default', 'fsr', 'xess') },
     @{ Key = 'fsr_version'; Section = 'upscale'; Label = 'fsr_version'; Desc = 'desc_fsr_version'; Choices = @('default', '4', '3.1') },
@@ -475,7 +481,91 @@ $script:SettingDefs = @(
     @{ Key = 'tex_lod_scale_objects'; Section = 'quality'; Label = 'tex_lod_scale_objects'; Desc = 'desc_tex_lod_scale_objects'; Choices = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2', '4') },
     @{ Key = 'vrs_enabled'; Section = 'quality'; Label = 'vrs_enabled'; Desc = 'desc_vrs_enabled'; Choices = $script:ChoiceSwitch },
     @{ Key = 'async_compute_enabled'; Section = 'quality'; Label = 'async_compute_enabled'; Desc = 'desc_async_compute_enabled'; Choices = $script:ChoiceSwitch },
-    @{ Key = 'transfer_queues_enabled'; Section = 'quality'; Label = 'transfer_queues_enabled'; Desc = 'desc_transfer_queues_enabled'; Choices = $script:ChoiceSwitch }
+    @{ Key = 'transfer_queues_enabled'; Section = 'quality'; Label = 'transfer_queues_enabled'; Desc = 'desc_transfer_queues_enabled'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'picture_mode'; Section = 'adv_display'; Label = 'picture_mode'; Desc = 'desc_picture_mode'; Choices = @('default', 'series-s-fsr', 'series-s', '1080p-to-1440p', '1080p-fsr', 'native-1440p', 'series-x') },
+    @{ Key = 'ultrawide'; Section = 'adv_display'; Label = 'ultrawide'; Desc = 'desc_ultrawide'; Choices = @('default', 'auto', 'on', 'off') },
+    @{ Key = 'hdr_paper_white'; Section = 'adv_display'; Label = 'hdr_paper_white'; Desc = 'desc_hdr_paper_white'; Choices = @('default', '80', '100', '150', '203', '250', '300', '400', '500') },
+    @{ Key = 'hdr_peak_nits'; Section = 'adv_display'; Label = 'hdr_peak_nits'; Desc = 'desc_hdr_peak_nits'; Choices = @('default', '400', '600', '800', '1000', '1500', '2000', '4000') },
+    @{ Key = 'scaling_mode'; Section = 'adv_display'; Label = 'scaling_mode'; Desc = 'desc_scaling_mode'; Choices = @('default', '1/1', '1/2', '2/3', '3/4', '4/5', '5/6', '7/8', '9/10', '11/12', '14/15', '29/30') },
+    @{ Key = 'taa'; Section = 'adv_display'; Label = 'taa'; Desc = 'desc_taa'; Choices = @('default', '0', '1', '2') },
+    @{ Key = 'motion_blur_limit'; Section = 'adv_display'; Label = 'motion_blur_limit'; Desc = 'desc_motion_blur_limit'; Choices = @('default', '4', '8', '12', '16', '24', '32') },
+    @{ Key = 'motion_blur_scale'; Section = 'adv_display'; Label = 'motion_blur_scale'; Desc = 'desc_motion_blur_scale'; Choices = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2') },
+    @{ Key = 'gamma'; Section = 'adv_display'; Label = 'gamma'; Desc = 'desc_gamma'; Choices = $script:ChoiceGamma },
+    @{ Key = 'sync_interval'; Section = 'adv_display'; Label = 'sync_interval'; Desc = 'desc_sync_interval'; Choices = @('default', '1', '2', '3', '4') },
+    @{ Key = 'panel_scale'; Section = 'adv_display'; Label = 'panel_scale'; Desc = 'desc_panel_scale'; Choices = @('default', '75%', '100%', '125%', '150%', '200%') },
+    @{ Key = 'panel_shift'; Section = 'adv_display'; Label = 'panel_shift'; Desc = 'desc_panel_shift'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'start_picture'; Section = 'adv_display'; Label = 'start_picture'; Desc = 'desc_start_picture'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'draw_scale'; Section = 'adv_display'; Label = 'draw_scale'; Desc = 'desc_draw_scale'; Choices = $script:ChoiceDrawScale },
+    @{ Key = 'crowd_density'; Section = 'adv_display'; Label = 'crowd_density'; Desc = 'desc_crowd_density'; Choices = $script:ChoiceDensity },
+    @{ Key = 'traffic_density'; Section = 'adv_display'; Label = 'traffic_density'; Desc = 'desc_traffic_density'; Choices = $script:ChoiceDensity },
+    @{ Key = 'antilag2_max_fps'; Section = 'adv_display'; Label = 'antilag2_max_fps'; Desc = 'desc_antilag2_max_fps'; Choices = @('default', 'off', '30', '40', '60', '90', '120', '144') },
+    @{ Key = 'fg_own_multi_min_fps'; Section = 'adv_display'; Label = 'fg_own_multi_min_fps'; Desc = 'desc_fg_own_multi_min_fps'; Choices = @('default', '30', '40', '50', '60', '70') },
+    @{ Key = 'cpu_profile'; Section = 'adv_display'; Label = 'cpu_profile'; Desc = 'desc_cpu_profile'; Choices = @('default', 'safe', 'aggressive') },
+    @{ Key = 'core_v3'; Section = 'adv_display'; Label = 'core_v3'; Desc = 'desc_core_v3'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'core_v3_pipelines'; Section = 'adv_display'; Label = 'core_v3_pipelines'; Desc = 'desc_core_v3_pipelines'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'list_fence_early'; Section = 'adv_display'; Label = 'list_fence_early'; Desc = 'desc_list_fence_early'; Choices = @('default', '0', '256', '512', '1024') },
+    @{ Key = 'list_fence_alarm_mb'; Section = 'adv_display'; Label = 'list_fence_alarm_mb'; Desc = 'desc_list_fence_alarm_mb'; Choices = @('default', '256', '512', '1024') },
+    @{ Key = 'fg_vram_reserve_mb'; Section = 'adv_display'; Label = 'fg_vram_reserve_mb'; Desc = 'desc_fg_vram_reserve_mb'; Choices = @('default', '0', '128', '256', '384', '512') },
+    @{ Key = 'depth_of_field'; Section = 'adv_display'; Label = 'depth_of_field'; Desc = 'desc_depth_of_field'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'vignette'; Section = 'adv_display'; Label = 'vignette'; Desc = 'desc_vignette'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'aim_vignette'; Section = 'adv_display'; Label = 'aim_vignette'; Desc = 'desc_aim_vignette'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'dark_edges'; Section = 'adv_display'; Label = 'dark_edges'; Desc = 'desc_dark_edges'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'heat_haze'; Section = 'adv_display'; Label = 'heat_haze'; Desc = 'desc_heat_haze'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'weather_fix'; Section = 'adv_display'; Label = 'weather_fix'; Desc = 'desc_weather_fix'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'skip_intro'; Section = 'adv_display'; Label = 'skip_intro'; Desc = 'desc_skip_intro'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'discord_presence'; Section = 'adv_display'; Label = 'discord_presence'; Desc = 'desc_discord_presence'; Choices = @('default', 'off', 'on') },
+    @{ Key = 'first_person_fov'; Section = 'adv_display'; Label = 'first_person_fov'; Desc = 'desc_first_person_fov'; Choices = $script:ChoiceFov },
+    @{ Key = 'language'; Section = 'adv_display'; Label = 'language'; Desc = 'desc_language'; Choices = @('default', 'en', 'es', 'fr') },
+    @{ Key = 'bogdy_preset'; Section = 'adv_render'; Label = 'bogdy_preset'; Desc = 'desc_bogdy_preset'; Choices = @('default', 'off', 'ps5') },
+    @{ Key = 'host_ray_tracing'; Section = 'adv_render'; Label = 'host_ray_tracing'; Desc = 'desc_host_ray_tracing'; Choices = @('default', 'hardware', 'off') },
+    @{ Key = 'bvh_quality'; Section = 'adv_render'; Label = 'bvh_quality'; Desc = 'desc_bvh_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'rt_directional_shadows'; Section = 'adv_render'; Label = 'rt_directional_shadows'; Desc = 'desc_rt_directional_shadows'; Choices = $script:ChoiceQuality },
+    @{ Key = 'rt_local_shadows'; Section = 'adv_render'; Label = 'rt_local_shadows'; Desc = 'desc_rt_local_shadows'; Choices = $script:ChoiceQuality },
+    @{ Key = 'rt_lod_light_shadows'; Section = 'adv_render'; Label = 'rt_lod_light_shadows'; Desc = 'desc_rt_lod_light_shadows'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'rt_dynamic_shadows'; Section = 'adv_render'; Label = 'rt_dynamic_shadows'; Desc = 'desc_rt_dynamic_shadows'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'mirror_quality'; Section = 'adv_render'; Label = 'mirror_quality'; Desc = 'desc_mirror_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'volumetrics_quality'; Section = 'adv_render'; Label = 'volumetrics_quality'; Desc = 'desc_volumetrics_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'volumetrics_lighting_quality'; Section = 'adv_render'; Label = 'volumetrics_lighting_quality'; Desc = 'desc_volumetrics_lighting_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'volumetrics_raymarch_resolution_unclamped'; Section = 'adv_render'; Label = 'volumetrics_raymarch_resolution_unclamped'; Desc = 'desc_volumetrics_raymarch_resolution_unclamped'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'hair_gpu_memory_budget'; Section = 'adv_render'; Label = 'hair_gpu_memory_budget'; Desc = 'desc_hair_gpu_memory_budget'; Choices = $script:ChoiceQuality },
+    @{ Key = 'damage_models_enabled'; Section = 'adv_render'; Label = 'damage_models_enabled'; Desc = 'desc_damage_models_enabled'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'decoration_resolution_shift'; Section = 'adv_render'; Label = 'decoration_resolution_shift'; Desc = 'desc_decoration_resolution_shift'; Choices = @('default', '0', '1', '2', '3') },
+    @{ Key = 'tree_tessellation_enabled'; Section = 'adv_render'; Label = 'tree_tessellation_enabled'; Desc = 'desc_tree_tessellation_enabled'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'ssro_sample_count'; Section = 'adv_render'; Label = 'ssro_sample_count'; Desc = 'desc_ssro_sample_count'; Choices = @('default', '1', '2', '4', '8') },
+    @{ Key = 'map_msaa'; Section = 'adv_render'; Label = 'map_msaa'; Desc = 'desc_map_msaa'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'timecycle_quality'; Section = 'adv_render'; Label = 'timecycle_quality'; Desc = 'desc_timecycle_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'lens_flares_screen_res_div_exponent'; Section = 'adv_render'; Label = 'lens_flares_screen_res_div_exponent'; Desc = 'desc_lens_flares_screen_res_div_exponent'; Choices = @('default', '0', '1', '2', '3', '4') },
+    @{ Key = 'manual_mip_bias'; Section = 'adv_render'; Label = 'manual_mip_bias'; Desc = 'desc_manual_mip_bias'; Choices = @('default', '-2', '-1', '-0.5', '0', '0.5', '1') },
+    @{ Key = 'grass_lod'; Section = 'adv_render'; Label = 'grass_lod'; Desc = 'desc_grass_lod'; Choices = $script:ChoiceLodScale },
+    @{ Key = 'lod_scale'; Section = 'adv_render'; Label = 'lod_scale'; Desc = 'desc_lod_scale'; Choices = $script:ChoiceLodScale },
+    @{ Key = 'small_cull_threshold'; Section = 'adv_render'; Label = 'small_cull_threshold'; Desc = 'desc_small_cull_threshold'; Choices = @('default', '0', '0.5', '1', '2', '4') },
+    @{ Key = 'tex_lod_scale_mat_high'; Section = 'adv_render'; Label = 'tex_lod_scale_mat_high'; Desc = 'desc_tex_lod_scale_mat_high'; Choices = @('default', '0.0625', '0.125', '0.1875', '0.25', '0.375', '0.5', '1') },
+    @{ Key = 'tex_lod_scale_mat_med'; Section = 'adv_render'; Label = 'tex_lod_scale_mat_med'; Desc = 'desc_tex_lod_scale_mat_med'; Choices = @('default', '0.125', '0.25', '0.375', '0.5', '0.75', '1', '2') },
+    @{ Key = 'tex_lod_scale_mat_low'; Section = 'adv_render'; Label = 'tex_lod_scale_mat_low'; Desc = 'desc_tex_lod_scale_mat_low'; Choices = $script:ChoiceLodScale },
+    @{ Key = 'tex_lod_scale_orphan_hd'; Section = 'adv_render'; Label = 'tex_lod_scale_orphan_hd'; Desc = 'desc_tex_lod_scale_orphan_hd'; Choices = $script:ChoiceLodScale },
+    @{ Key = 'tex_lod_scale_slod1'; Section = 'adv_render'; Label = 'tex_lod_scale_slod1'; Desc = 'desc_tex_lod_scale_slod1'; Choices = @('default', '1', '2', '3', '4', '6', '8', '16') },
+    @{ Key = 'tex_lod_scale_slod2'; Section = 'adv_render'; Label = 'tex_lod_scale_slod2'; Desc = 'desc_tex_lod_scale_slod2'; Choices = @('default', '2', '4', '6', '8', '12', '16', '32') },
+    @{ Key = 'tex_lod_scale_slod3'; Section = 'adv_render'; Label = 'tex_lod_scale_slod3'; Desc = 'desc_tex_lod_scale_slod3'; Choices = @('default', '4', '8', '12', '16', '24', '32', '64') },
+    @{ Key = 'tex_lod_scale_slod4'; Section = 'adv_render'; Label = 'tex_lod_scale_slod4'; Desc = 'desc_tex_lod_scale_slod4'; Choices = @('default', '8', '16', '24', '32', '48', '64', '128') },
+    @{ Key = 'ds_triggers'; Section = 'adv_system'; Label = 'ds_triggers'; Desc = 'desc_ds_triggers'; Choices = @('default', 'on', 'off', 'auto') },
+    @{ Key = 'ds_haptics'; Section = 'adv_system'; Label = 'ds_haptics'; Desc = 'desc_ds_haptics'; Choices = @('default', 'auto', 'on', 'off') },
+    @{ Key = 'ds_lightbar'; Section = 'adv_system'; Label = 'ds_lightbar'; Desc = 'desc_ds_lightbar'; Choices = @('default', 'blue', 'red', 'amber', 'magenta', 'white', 'off') },
+    @{ Key = 'ds_strength_left'; Section = 'adv_system'; Label = 'ds_strength_left'; Desc = 'desc_ds_strength_left'; Choices = @('default', 'strong', 'medium', 'weak', 'off') },
+    @{ Key = 'ds_strength_right'; Section = 'adv_system'; Label = 'ds_strength_right'; Desc = 'desc_ds_strength_right'; Choices = @('default', 'medium', 'strong', 'weak', 'off') },
+    @{ Key = 'pad_a'; Section = 'adv_system'; Label = 'pad_a'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_b'; Section = 'adv_system'; Label = 'pad_b'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_x'; Section = 'adv_system'; Label = 'pad_x'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_y'; Section = 'adv_system'; Label = 'pad_y'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_lb'; Section = 'adv_system'; Label = 'pad_lb'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_rb'; Section = 'adv_system'; Label = 'pad_rb'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_ls'; Section = 'adv_system'; Label = 'pad_ls'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_rs'; Section = 'adv_system'; Label = 'pad_rs'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_view'; Section = 'adv_system'; Label = 'pad_view'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_menu'; Section = 'adv_system'; Label = 'pad_menu'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_up'; Section = 'adv_system'; Label = 'pad_up'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_down'; Section = 'adv_system'; Label = 'pad_down'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_left'; Section = 'adv_system'; Label = 'pad_left'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad },
+    @{ Key = 'pad_right'; Section = 'adv_system'; Label = 'pad_right'; Desc = 'desc_pad_button'; Choices = $script:ChoicePad }
 )
 
 $script:Presets = [ordered]@{
@@ -544,6 +634,17 @@ function Get-ChoiceLabelKey([string]$Value) {
         '3x' { return 'value_3x' }
         '4x' { return 'value_4x' }
         '6x' { return 'value_6x' }
+        'safe' { return 'value_safe' }
+        'aggressive' { return 'value_aggressive' }
+        'hardware' { return 'value_hardware' }
+        'strong' { return 'value_strong' }
+        'medium' { return 'value_medium' }
+        'weak' { return 'value_weak' }
+        'blue' { return 'value_blue' }
+        'red' { return 'value_red' }
+        'amber' { return 'value_amber' }
+        'magenta' { return 'value_magenta' }
+        'white' { return 'value_white' }
     }
     return $null
 }
@@ -1759,6 +1860,12 @@ function Invoke-SelfTest {
                 if ([string]::IsNullOrWhiteSpace($choice)) { throw "empty choice for $($def.Key)" }
             }
         }
+        foreach ($key in @('adv_display', 'adv_render', 'adv_system')) {
+            if (@($script:SettingDefs | Where-Object { $_.Section -eq $key }).Count -lt 1) { throw "no advanced rows for section: $key" }
+        }
+        foreach ($def in @($script:SettingDefs | Where-Object { $_.Section -like 'adv_*' })) {
+            if ($def.Choices.Count -lt 2) { throw "advanced row needs choices: $($def.Key)" }
+        }
         $seenKeys = @{}
         foreach ($def in $script:SettingDefs) {
             if ($seenKeys.ContainsKey([string]$def.Key)) { throw "duplicate setting row: $($def.Key)" }
@@ -1815,11 +1922,20 @@ function Invoke-SelfTest {
         try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlMatch.Groups[1].Value) }
         catch { throw ('launcher xaml parse failed: ' + $_.Exception.Message) }
         if (-not $parsedWindow) { throw 'launcher xaml parsed to nothing' }
-        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox')) {
+        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
             if (-not $parsedWindow.FindName($uiName)) { throw "launcher xaml missing control: $uiName" }
         }
         $parsedStyle = $parsedWindow.FindResource('NeonButton')
         if (-not $parsedStyle) { throw 'launcher xaml missing NeonButton style' }
+        foreach ($key in @('adv_display', 'adv_render', 'adv_system')) {
+            if (@($script:SettingDefs | Where-Object { $_.Section -eq $key }).Count -lt 1) { throw "no advanced rows for section: $key" }
+        }
+        foreach ($def in @($script:SettingDefs | Where-Object { $_.Section -like 'adv_*' })) {
+            if ($def.Choices.Count -lt 2) { throw "advanced row needs choices: $($def.Key)" }
+        }
+        foreach ($labelKey in @('advanced_title', 'advanced_intro', 'advanced_filter', 'advanced_filter_clear', 'adv_cat_display', 'adv_cat_render', 'adv_cat_system', 'advanced_count_format', 'maximize')) {
+            if (-not $en.ContainsKey($labelKey)) { throw "missing advanced ui key: $labelKey" }
+        }
 
         Ensure-ZipTypes
         $benchCsv = Join-Path $tempBase 'bench.frames.csv'
@@ -2285,7 +2401,12 @@ $script:OutOffset = 0
 $script:ErrOffset = 0
 $script:AnimTick = 0
 $script:SunGlow = $null
+$script:RingA = $null
+$script:RingB = $null
+$script:HexShape = $null
 $script:NeonLine = $null
+$script:Shards = New-Object System.Collections.Generic.List[object]
+$script:GridLines = New-Object System.Collections.Generic.List[object]
 $script:AnimTimer = $null
 $script:ProcTimer = $null
 $script:StatusDirty = $false
@@ -2358,39 +2479,43 @@ $xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Name="MainWindow" Title="cyberpunk-rdna2 Launcher"
-        Width="1180" Height="720" WindowStartupLocation="CenterScreen"
-        WindowStyle="None" Background="#05030B"
-        ResizeMode="NoResize" ShowInTaskbar="True" FontFamily="Segoe UI"
+        Width="1360" Height="820" MinWidth="1000" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        WindowStyle="None" Background="#04020A"
+        ResizeMode="CanResize" ShowInTaskbar="True" FontFamily="Segoe UI"
         UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
     <Style x:Key="NeonButton" TargetType="Button">
-      <Setter Property="Background" Value="#160A28"/>
+      <Setter Property="Background" Value="#1A0D33"/>
       <Setter Property="Foreground" Value="#F7F2FF"/>
       <Setter Property="BorderBrush" Value="#FF2EA6"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="FontFamily" Value="Bahnschrift"/>
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Padding" Value="10,5"/>
+      <Setter Property="Padding" Value="11,6"/>
+      <Setter Property="MinHeight" Value="30"/>
       <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="bd" CornerRadius="4" Background="{TemplateBinding Background}"
+            <Border x:Name="bd" CornerRadius="8" Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="bd" Property="BorderBrush" Value="#5CE8FF"/>
-                <Setter TargetName="bd" Property="Background" Value="#2A1044"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#7FEAFF"/>
+                <Setter TargetName="bd" Property="Background" Value="#2C1250"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="bd" Property="Background" Value="#FF2EA6"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#FFD3EC"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="bd" Property="Opacity" Value="0.38"/>
+                <Setter TargetName="bd" Property="Opacity" Value="0.35"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -2402,30 +2527,84 @@ $xaml = @'
         </Trigger>
       </Style.Triggers>
     </Style>
+    <Style x:Key="AccentButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
+      <Setter Property="Height" Value="46"/>
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="BorderBrush" Value="#7FEAFF"/>
+      <Setter Property="BorderThickness" Value="1.5"/>
+      <Setter Property="Background" Value="#3A1356"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+    </Style>
     <Style x:Key="MiniButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
-      <Setter Property="Width" Value="30"/>
+      <Setter Property="Width" Value="28"/>
       <Setter Property="Height" Value="26"/>
       <Setter Property="Padding" Value="0"/>
-      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="MinHeight" Value="0"/>
     </Style>
     <Style x:Key="PresetButton" TargetType="Button" BasedOn="{StaticResource NeonButton}">
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
-      <Setter Property="Height" Value="30"/>
+      <Setter Property="Height" Value="34"/>
       <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="BorderBrush" Value="#66FF2EA6"/>
+      <Setter Property="Background" Value="#1E0D36"/>
+    </Style>
+    <Style x:Key="NavButton" TargetType="Button">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#CFC0E6"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="FontFamily" Value="Bahnschrift"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="12,5"/>
+      <Setter Property="Margin" Value="0,0,4,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    Padding="{TemplateBinding Padding}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#22FFFFFF"/>
+                <Setter TargetName="bd" Property="BorderBrush" Value="#335CE8FF"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="bd" Property="Background" Value="#33FF2EA6"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="bd" Property="Opacity" Value="0.35"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
     </Style>
     <Style x:Key="GlassPanel" TargetType="Border">
-      <Setter Property="Background" Value="#B80B0618"/>
-      <Setter Property="BorderBrush" Value="#66A85CFF"/>
+      <Setter Property="Background" Value="#C60B0618"/>
+      <Setter Property="BorderBrush" Value="#3D7FEAFF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="14"/>
+      <Setter Property="Padding" Value="12"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+    <Style x:Key="InnerCard" TargetType="Border">
+      <Setter Property="Background" Value="#73080514"/>
+      <Setter Property="BorderBrush" Value="#24FFFFFF"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="CornerRadius" Value="9"/>
-      <Setter Property="Padding" Value="10"/>
+      <Setter Property="Padding" Value="9,7"/>
     </Style>
     <Style x:Key="SectionHeader" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Bahnschrift"/>
       <Setter Property="FontWeight" Value="Bold"/>
       <Setter Property="FontSize" Value="12"/>
-      <Setter Property="Foreground" Value="#5CE8FF"/>
-      <Setter Property="Margin" Value="0,0,0,5"/>
+      <Setter Property="Foreground" Value="#7FEAFF"/>
+      <Setter Property="Margin" Value="2,0,0,7"/>
     </Style>
     <Style x:Key="SmallText" TargetType="TextBlock">
       <Setter Property="FontSize" Value="10.5"/>
@@ -2435,7 +2614,7 @@ $xaml = @'
     <Style x:Key="MetricValue" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Bahnschrift"/>
       <Setter Property="FontWeight" Value="Bold"/>
-      <Setter Property="FontSize" Value="16"/>
+      <Setter Property="FontSize" Value="19"/>
       <Setter Property="Foreground" Value="#5CE8FF"/>
     </Style>
     <Style x:Key="BodyText" TargetType="TextBlock">
@@ -2443,68 +2622,117 @@ $xaml = @'
       <Setter Property="Foreground" Value="#E6DCF5"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
+    <Style TargetType="ScrollBar">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Width" Value="8"/>
+      <Setter Property="MinWidth" Value="8"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" IsDirectionReversed="True" Orientation="{TemplateBinding Orientation}">
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Focusable="False">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Border Background="#665CE8FF" CornerRadius="4" Margin="1"/>
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="ToolTip">
+      <Setter Property="Background" Value="#F0080514"/>
+      <Setter Property="Foreground" Value="#F7F2FF"/>
+      <Setter Property="BorderBrush" Value="#885CE8FF"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="8,5"/>
+      <Setter Property="FontSize" Value="11"/>
+    </Style>
   </Window.Resources>
-  <Border x:Name="OuterFrame" CornerRadius="14" BorderThickness="1.5" BorderBrush="#FF2EA6" Background="#F205030B">
+  <Border x:Name="OuterFrame" CornerRadius="18" BorderThickness="1.5" BorderBrush="#993B1A66" Background="#FA04020A">
     <Border.Effect>
-      <DropShadowEffect Color="#FF2EA6" BlurRadius="26" ShadowDepth="0" Opacity="0.55"/>
+      <DropShadowEffect Color="#B0FF2EA6" BlurRadius="34" ShadowDepth="0" Opacity="0.42"/>
     </Border.Effect>
     <Grid ClipToBounds="True">
       <Canvas x:Name="BgCanvas" ClipToBounds="True"/>
-      <Rectangle IsHitTestVisible="False">
+      <Rectangle x:Name="AuroraRect" IsHitTestVisible="False">
         <Rectangle.Fill>
           <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-            <GradientStop Color="#9905030B" Offset="0"/>
-            <GradientStop Color="#5512082A" Offset="0.48"/>
-            <GradientStop Color="#CC05030B" Offset="1"/>
+            <GradientStop Color="#CC07040F" Offset="0"/>
+            <GradientStop Color="#A61B0B3A" Offset="0.45"/>
+            <GradientStop Color="#B810041E" Offset="0.72"/>
+            <GradientStop Color="#F204020A" Offset="1"/>
           </LinearGradientBrush>
         </Rectangle.Fill>
       </Rectangle>
+      <Canvas x:Name="FxCanvas" IsHitTestVisible="False" ClipToBounds="True"/>
       <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
-          <RowDefinition Height="54"/>
-          <RowDefinition Height="34"/>
-          <RowDefinition Height="*"/>
+          <RowDefinition Height="70"/>
           <RowDefinition Height="40"/>
+          <RowDefinition Height="*"/>
+          <RowDefinition Height="44"/>
         </Grid.RowDefinitions>
-        <Border Grid.Row="0" Background="#D9120722" BorderBrush="#5CE8FF44" BorderThickness="0,0,0,1">
+        <Border Grid.Row="0" Background="#E80C0618" BorderBrush="#335CE8FF" BorderThickness="0,0,0,1">
+          <Grid Margin="16,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/>
+              <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel x:Name="TitleBrandPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight" Background="Transparent">
+              <Border Background="#14FFFFFF" BorderBrush="#44FF2EA6" BorderThickness="1" CornerRadius="12" Padding="10,6" Margin="0,0,12,0">
+                <Image x:Name="HeaderLogo" Height="38" MaxWidth="300" Stretch="Uniform" VerticalAlignment="Center"/>
+              </Border>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="HeaderBrand" Text="cyberpunk-rdna2" FontFamily="Bahnschrift" FontWeight="Bold" FontSize="20" Foreground="#F7F2FF"/>
+                <TextBlock x:Name="HeaderHint" Style="{StaticResource SmallText}" Foreground="#FF7FB0" FontFamily="Consolas" FontSize="10"/>
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border x:Name="ThemeBadgeBorder" Background="#1AFFFFFF" BorderBrush="#555CE8FF" BorderThickness="1" CornerRadius="10" Padding="10,4" Margin="0,0,12,0" VerticalAlignment="Center">
+                <TextBlock x:Name="ThemeBadge" FontSize="10.5" Foreground="#7FEAFF"/>
+              </Border>
+              <Button x:Name="LangEnBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,4,0"/>
+              <Button x:Name="LangFaBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,10,0"/>
+              <Button x:Name="MinBtn" Style="{StaticResource MiniButton}" Margin="0,0,4,0"/>
+              <Button x:Name="CloseBtn" Style="{StaticResource MiniButton}" BorderBrush="#CCFF5C7A" Margin="0,0,0,0"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <Border Grid.Row="1" Background="#B8080512" BorderBrush="#225CE8FF" BorderThickness="0,0,0,1">
           <Grid Margin="14,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*"/>
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <StackPanel x:Name="TitleBrandPanel" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" FlowDirection="LeftToRight">
-              <Image x:Name="HeaderLogo" Height="36" MaxWidth="290" Stretch="Uniform" VerticalAlignment="Center"/>
-              <Border Width="1" Height="28" Background="#FF2EA666" Margin="12,0,12,0"/>
-              <StackPanel VerticalAlignment="Center">
-                <TextBlock x:Name="HeaderBrand" Text="cyberpunk-rdna2" FontFamily="Bahnschrift" FontWeight="Bold" FontSize="17" Foreground="#F7F2FF"/>
-                <TextBlock x:Name="HeaderHint" Style="{StaticResource SmallText}" Foreground="#FF6B9E"/>
-              </StackPanel>
+            <StackPanel x:Name="NavPanel" Grid.Column="0" Orientation="Horizontal" Margin="0" VerticalAlignment="Center">
+              <Button x:Name="NavMainBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavAdvancedBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavBenchBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavRecoveryBtn" Style="{StaticResource NavButton}"/>
+              <Button x:Name="NavUpdateBtn" Style="{StaticResource NavButton}"/>
             </StackPanel>
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-              <Border x:Name="ThemeBadgeBorder" Background="#22123A" BorderBrush="#5CE8FF66" BorderThickness="1" CornerRadius="4" Padding="8,3" Margin="0,0,10,0" VerticalAlignment="Center">
-                <TextBlock x:Name="ThemeBadge" FontSize="10.5" Foreground="#5CE8FF"/>
-              </Border>
-              <Button x:Name="LangEnBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,4,0"/>
-              <Button x:Name="LangFaBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,10,0"/>
-              <Button x:Name="MinBtn" Style="{StaticResource MiniButton}" Margin="0,0,4,0"/>
-              <Button x:Name="CloseBtn" Style="{StaticResource MiniButton}" BorderBrush="#FF6B9E"/>
-            </StackPanel>
+            <TextBlock x:Name="NavHintRight" Grid.Column="1" VerticalAlignment="Center" FontFamily="Consolas" FontSize="10" Foreground="#806D95" Text="RDNA 2 // RX 6800 XT"/>
           </Grid>
         </Border>
-        <Border Grid.Row="1" Background="#990B0618" BorderBrush="#5CE8FF22" BorderThickness="0,0,0,1">
-          <StackPanel x:Name="NavPanel" Orientation="Horizontal" Margin="12,0" VerticalAlignment="Center">
-            <Button x:Name="NavMainBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
-            <Button x:Name="NavBenchBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
-            <Button x:Name="NavRecoveryBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
-            <Button x:Name="NavUpdateBtn" Style="{StaticResource NeonButton}" Height="26" Padding="14,3" Margin="0,0,6,0"/>
-          </StackPanel>
-        </Border>
-        <Grid x:Name="ContentGrid" Grid.Row="2" Margin="12,8,12,6">
+        <Grid x:Name="ContentGrid" Grid.Row="2" Margin="14,10,14,8">
           <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="292"/>
-            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="310"/>
+            <ColumnDefinition Width="12"/>
             <ColumnDefinition Width="*"/>
-            <ColumnDefinition Width="10"/>
+            <ColumnDefinition Width="12"/>
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
           <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
@@ -2512,38 +2740,38 @@ $xaml = @'
               <StackPanel>
                 <TextBlock x:Name="GameSectionTitle" Style="{StaticResource SectionHeader}"/>
                 <TextBlock x:Name="GameFolderLabel" FontSize="10.5" Foreground="#B9A7CC"/>
-                <Border Background="#180B2CD9" BorderBrush="#5CE8FF33" BorderThickness="1" CornerRadius="4" Padding="6,4" Margin="0,3,0,5">
-                  <TextBlock x:Name="GamePathText" FontSize="10.5" Foreground="#F7F2FF" TextWrapping="Wrap" MaxHeight="42" TextTrimming="CharacterEllipsis"/>
+                <Border Background="#66070410" BorderBrush="#335CE8FF" BorderThickness="1" CornerRadius="8" Padding="8,6" Margin="0,4,0,7">
+                  <TextBlock x:Name="GamePathText" FontSize="10.5" Foreground="#F7F2FF" TextWrapping="Wrap" MaxHeight="48" TextTrimming="CharacterEllipsis"/>
                 </Border>
-                <Grid Margin="0,0,0,8">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid Margin="0,0,0,10">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <Button x:Name="DetectBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
                   <Button x:Name="BrowseBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
                 </Grid>
                 <TextBlock x:Name="PresetsSectionTitle" Style="{StaticResource SectionHeader}"/>
                 <Button x:Name="PresetSeriesSBtn" Style="{StaticResource PresetButton}" Margin="0,0,0,2"/>
-                <TextBlock x:Name="PresetSeriesSDesc" Style="{StaticResource SmallText}" Margin="2,0,0,6"/>
+                <TextBlock x:Name="PresetSeriesSDesc" Style="{StaticResource SmallText}" Margin="3,0,0,7"/>
                 <Button x:Name="PresetPS5Btn" Style="{StaticResource PresetButton}" Margin="0,0,0,2"/>
-                <TextBlock x:Name="PresetPS5Desc" Style="{StaticResource SmallText}" Margin="2,0,0,6"/>
+                <TextBlock x:Name="PresetPS5Desc" Style="{StaticResource SmallText}" Margin="3,0,0,7"/>
                 <Button x:Name="PresetPS5ProBtn" Style="{StaticResource PresetButton}" Margin="0,0,0,2"/>
-                <TextBlock x:Name="PresetPS5ProDesc" Style="{StaticResource SmallText}" Margin="2,0,0,8"/>
+                <TextBlock x:Name="PresetPS5ProDesc" Style="{StaticResource SmallText}" Margin="3,0,0,10"/>
                 <TextBlock x:Name="BackupsLabel" Style="{StaticResource SectionHeader}"/>
-                <Grid Margin="0,0,0,5">
+                <Grid Margin="0,0,0,6">
                   <Grid.ColumnDefinitions><ColumnDefinition Width="30"/><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
                   <Button x:Name="BackupPrevBtn" Grid.Column="0" Style="{StaticResource MiniButton}"/>
-                  <Border Grid.Column="1" Background="#140A24" BorderBrush="#A85CFF44" BorderThickness="1" CornerRadius="4" Margin="4,0">
-                    <TextBlock x:Name="BackupNameText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <Border Grid.Column="1" Background="#80070410" BorderBrush="#44A85CFF" BorderThickness="1" CornerRadius="7" Margin="4,0">
+                    <TextBlock x:Name="BackupNameText" FontSize="10.5" Foreground="#D8C9EA" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="4,3"/>
                   </Border>
                   <Button x:Name="BackupNextBtn" Grid.Column="2" Style="{StaticResource MiniButton}"/>
                 </Grid>
-                <Grid Margin="0,0,0,8">
-                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="6"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                <Grid Margin="0,0,0,9">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                   <Button x:Name="BackupBtn" Grid.Column="0" Style="{StaticResource NeonButton}"/>
                   <Button x:Name="RestoreBtn" Grid.Column="2" Style="{StaticResource NeonButton}"/>
                 </Grid>
-                <Button x:Name="ApplyBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,6" Background="#24103A" BorderBrush="#A85CFF"/>
-                <Button x:Name="PrepareBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,6"/>
-                <Button x:Name="RunBtn" Style="{StaticResource NeonButton}" Height="38" FontSize="14" Background="#2A0B2A" BorderBrush="#5CE8FF" Foreground="#FFFFFF"/>
+                <Button x:Name="ApplyBtn" Style="{StaticResource AccentButton}" Margin="0,0,0,7" Background="#2F1050" BorderBrush="#A85CFF"/>
+                <Button x:Name="PrepareBtn" Style="{StaticResource NeonButton}" Margin="0,0,0,7" Height="34"/>
+                <Button x:Name="RunBtn" Style="{StaticResource AccentButton}" FontSize="16"/>
               </StackPanel>
             </ScrollViewer>
           </Border>
@@ -2560,7 +2788,7 @@ $xaml = @'
               <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
                 <RowDefinition Height="Auto"/>
-                <RowDefinition Height="118"/>
+                <RowDefinition Height="132"/>
               </Grid.RowDefinitions>
               <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
@@ -2568,11 +2796,89 @@ $xaml = @'
                   <StackPanel x:Name="QualityRows"/>
                 </StackPanel>
               </ScrollViewer>
-              <TextBlock x:Name="LogTitle" Grid.Row="1" Style="{StaticResource SectionHeader}" Margin="0,6,0,4"/>
-              <Border Grid.Row="2" Background="#C805030B" BorderBrush="#5CE8FF33" BorderThickness="1" CornerRadius="5" Padding="5">
+              <TextBlock x:Name="LogTitle" Grid.Row="1" Style="{StaticResource SectionHeader}" Margin="2,8,0,5"/>
+              <Border Grid.Row="2" Background="#CD04020A" BorderBrush="#335CE8FF" BorderThickness="1" CornerRadius="9" Padding="6">
                 <TextBox x:Name="LogBox" IsReadOnly="True" Background="Transparent" Foreground="#B9E9FF" BorderThickness="0"
                          FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" AcceptsReturn="True"/>
               </Border>
+            </Grid>
+          </Border>
+        </Grid>
+        <Grid x:Name="AdvancedPanel" Grid.Row="2" Margin="14,10,14,8" Visibility="Collapsed">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="330"/>
+            <ColumnDefinition Width="12"/>
+            <ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Border Grid.Column="0" Style="{StaticResource GlassPanel}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+              </Grid.RowDefinitions>
+              <StackPanel Grid.Row="0">
+                <TextBlock x:Name="AdvTitle" Style="{StaticResource SectionHeader}"/>
+                <TextBlock x:Name="AdvIntro" Style="{StaticResource SmallText}" TextWrapping="Wrap" Margin="2,0,0,8"/>
+              </StackPanel>
+              <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                <TextBlock x:Name="AdvFilterLabel" Style="{StaticResource SmallText}" Margin="2,0,0,3"/>
+                <Grid>
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="7"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                  <TextBox x:Name="AdvFilterBox" Grid.Column="0" Background="#80070410" Foreground="#F7F2FF" BorderBrush="#445CE8FF" BorderThickness="1"
+                           Padding="7,5" FontSize="11.5" FontFamily="Segoe UI" CaretBrush="#5CE8FF"/>
+                  <Button x:Name="AdvFilterClearBtn" Grid.Column="2" Style="{StaticResource NeonButton}" Padding="9,4"/>
+                </Grid>
+              </StackPanel>
+              <ListBox x:Name="AdvCategoryList" Grid.Row="2" Background="Transparent" BorderThickness="0" Foreground="#E6DCF5"
+                       FontFamily="Bahnschrift" FontSize="12.5" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto" Padding="0">
+                <ListBox.ItemContainerStyle>
+                  <Style TargetType="ListBoxItem">
+                    <Setter Property="Padding" Value="10,8"/>
+                    <Setter Property="Foreground" Value="#D8C9EA"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Margin" Value="0,0,0,3"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="Template">
+                      <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                          <Border x:Name="bd" CornerRadius="9" Background="{TemplateBinding Background}"
+                                  BorderBrush="Transparent" BorderThickness="1" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter/>
+                          </Border>
+                          <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                              <Setter TargetName="bd" Property="Background" Value="#18FFFFFF"/>
+                              <Setter TargetName="bd" Property="BorderBrush" Value="#335CE8FF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                              <Setter TargetName="bd" Property="Background" Value="#33FF2EA6"/>
+                              <Setter TargetName="bd" Property="BorderBrush" Value="#AA7FEAFF"/>
+                              <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                          </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                      </Setter.Value>
+                    </Setter>
+                  </Style>
+                </ListBox.ItemContainerStyle>
+              </ListBox>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Style="{StaticResource GlassPanel}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+              </Grid.RowDefinitions>
+              <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                  <TextBlock x:Name="AdvSectionTitle" Style="{StaticResource SectionHeader}"/>
+                  <StackPanel x:Name="AdvRows"/>
+                </StackPanel>
+              </ScrollViewer>
+              <TextBlock x:Name="AdvCountText" Grid.Row="1" Style="{StaticResource SmallText}" Margin="2,8,0,0"/>
             </Grid>
           </Border>
         </Grid>
@@ -2875,6 +3181,8 @@ function N([string]$Name) { return $script:Window.FindName($Name) }
 
 $script:OuterFrame = N 'OuterFrame'
 $script:BgCanvas = N 'BgCanvas'
+$script:FxCanvas = N 'FxCanvas'
+$script:AuroraRect = N 'AuroraRect'
 $script:TitleBrandPanel = N 'TitleBrandPanel'
 $script:HeaderLogo = N 'HeaderLogo'
 $script:HeaderBrand = N 'HeaderBrand'
@@ -2884,6 +3192,7 @@ $script:ThemeBadge = N 'ThemeBadge'
 $script:LangEnBtn = N 'LangEnBtn'
 $script:LangFaBtn = N 'LangFaBtn'
 $script:MinBtn = N 'MinBtn'
+$script:MaxBtn = N 'MaxBtn'
 $script:CloseBtn = N 'CloseBtn'
 $script:ContentGrid = N 'ContentGrid'
 $script:GameSectionTitle = N 'GameSectionTitle'
@@ -2920,6 +3229,18 @@ $script:NavMainBtn = N 'NavMainBtn'
 $script:NavBenchBtn = N 'NavBenchBtn'
 $script:NavRecoveryBtn = N 'NavRecoveryBtn'
 $script:NavUpdateBtn = N 'NavUpdateBtn'
+$script:NavAdvancedBtn = N 'NavAdvancedBtn'
+$script:NavHintRight = N 'NavHintRight'
+$script:AdvancedPanel = N 'AdvancedPanel'
+$script:AdvTitle = N 'AdvTitle'
+$script:AdvIntro = N 'AdvIntro'
+$script:AdvFilterLabel = N 'AdvFilterLabel'
+$script:AdvFilterBox = N 'AdvFilterBox'
+$script:AdvFilterClearBtn = N 'AdvFilterClearBtn'
+$script:AdvCategoryList = N 'AdvCategoryList'
+$script:AdvSectionTitle = N 'AdvSectionTitle'
+$script:AdvRows = N 'AdvRows'
+$script:AdvCountText = N 'AdvCountText'
 $script:BenchmarkPanel = N 'BenchmarkPanel'
 $script:BenchTitle = N 'BenchTitle'
 $script:BenchIntro = N 'BenchIntro'
@@ -3046,9 +3367,15 @@ Add-TextItem $script:UpscaleSectionTitle 'upscale_section'
 Add-TextItem $script:QualitySectionTitle 'quality_section'
 Add-TextItem $script:LogTitle 'status_section'
 Add-TextItem $script:NavMainBtn 'nav_main'
+Add-TextItem $script:NavAdvancedBtn 'nav_advanced'
 Add-TextItem $script:NavBenchBtn 'nav_benchmark'
 Add-TextItem $script:NavRecoveryBtn 'nav_recovery'
 Add-TextItem $script:NavUpdateBtn 'nav_update'
+Add-TextItem $script:NavHintRight 'nav_hint_right'
+Add-TextItem $script:AdvTitle 'advanced_title'
+Add-TextItem $script:AdvIntro 'advanced_intro'
+Add-TextItem $script:AdvFilterLabel 'advanced_filter'
+Add-TextItem $script:AdvFilterClearBtn 'advanced_filter_clear'
 Add-TextItem $script:BenchTitle 'bench_title'
 Add-TextItem $script:BenchIntro 'bench_intro'
 Add-TextItem $script:BenchSceneLabel 'bench_scene_label'
@@ -3128,6 +3455,7 @@ function Update-LanguageUi {
     $script:LangEnBtn.Content = T 'language_en'
     $script:LangFaBtn.Content = T 'language_fa'
     $script:MinBtn.Content = T 'minimize'
+    $script:MaxBtn.Content = T 'maximize'
     $script:CloseBtn.Content = T 'close'
     $script:BackupPrevBtn.Content = '<'
     $script:BackupNextBtn.Content = '>'
@@ -3155,7 +3483,7 @@ function Update-LanguageUi {
         Update-RowDisplay $key
     }
     $script:Window.Title = T 'app_title'
-    $panels = @($script:ContentGrid, $script:BenchmarkPanel, $script:RecoveryPanel, $script:UpdatePanel)
+    $panels = @($script:ContentGrid, $script:AdvancedPanel, $script:BenchmarkPanel, $script:RecoveryPanel, $script:UpdatePanel)
     if ($script:Lang -eq 'fa') {
         foreach ($panel in $panels) {
             $panel.FlowDirection = [System.Windows.FlowDirection]::RightToLeft
@@ -3176,6 +3504,8 @@ function Update-LanguageUi {
     }
     $script:LangEnBtn.BorderBrush = if ($script:Lang -eq 'en') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
     $script:LangFaBtn.BorderBrush = if ($script:Lang -eq 'fa') { New-HexBrush '#5CE8FF' } else { New-HexBrush '#FF2EA6' }
+    try { $script:AdvCategoryList.ItemsSource = @($script:AdvCategories | ForEach-Object { T ([string]$_.TitleKey) }) } catch { }
+    try { Update-AdvCategory } catch { }
     Refresh-BenchmarkUi
     Refresh-RecoveryUi
     Refresh-UpdateUi
@@ -3207,12 +3537,12 @@ function Step-Setting([string]$Tag) {
 
 function New-SettingRow($Def) {
     $border = New-Object System.Windows.Controls.Border
-    $border.Background = New-HexBrush '#120A22A8'
+    $border.Background = New-HexBrush '#2A0B1830'
     $border.BorderBrush = New-HexBrush '#FFFFFF16'
     $border.BorderThickness = [System.Windows.Thickness]::new(1)
-    $border.CornerRadius = [System.Windows.CornerRadius]::new(6)
-    $border.Padding = [System.Windows.Thickness]::new(8, 4, 6, 4)
-    $border.Margin = [System.Windows.Thickness]::new(0, 0, 0, 5)
+    $border.CornerRadius = [System.Windows.CornerRadius]::new(8)
+    $border.Padding = [System.Windows.Thickness]::new(9, 4, 6, 4)
+    $border.Margin = [System.Windows.Thickness]::new(0, 0, 0, 6)
     $grid = New-Object System.Windows.Controls.Grid
     $c1 = New-Object System.Windows.Controls.ColumnDefinition
     $c1.Width = [System.Windows.GridLength]::new(1, [System.Windows.GridUnitType]::Star)
@@ -3230,10 +3560,10 @@ function New-SettingRow($Def) {
     $label.ToolTip = T $Def.Desc
     $desc = New-Object System.Windows.Controls.TextBlock
     $desc.FontSize = 9.5
-    $desc.Foreground = New-HexBrush '#B9A7CC'
+    $desc.Foreground = New-HexBrush '#A794C4'
     $desc.Text = T $Def.Desc
     $desc.TextTrimming = [System.Windows.TextTrimming]::CharacterEllipsis
-    $desc.MaxWidth = 170
+    $desc.MaxWidth = 168
     $desc.ToolTip = T $Def.Desc
     $left.Children.Add($label) | Out-Null
     $left.Children.Add($desc) | Out-Null
@@ -3248,12 +3578,12 @@ function New-SettingRow($Def) {
     $prev.Tag = ($Def.Key + '|-1')
     $prev.Add_Click({ param($s, $e) Step-Setting ([string]$s.Tag) })
     $val = New-Object System.Windows.Controls.TextBlock
-    $val.Width = 158
+    $val.Width = 148
     $val.TextAlignment = [System.Windows.TextAlignment]::Center
     $val.VerticalAlignment = [System.Windows.VerticalAlignment]::Center
     $val.FontSize = 11.5
     $val.FontWeight = [System.Windows.FontWeights]::SemiBold
-    $val.Foreground = New-HexBrush '#5CE8FF'
+    $val.Foreground = New-HexBrush '#7FEAFF'
     $next = New-Object System.Windows.Controls.Button
     $next.Style = $script:Window.FindResource('MiniButton')
     $next.Content = '>'
@@ -3272,8 +3602,51 @@ function New-SettingRow($Def) {
 
 $upscaleDefs = @($script:SettingDefs | Where-Object { $_.Section -eq 'upscale' })
 $qualityDefs = @($script:SettingDefs | Where-Object { $_.Section -eq 'quality' })
+$advDefs = @($script:SettingDefs | Where-Object { $_.Section -like 'adv_*' })
 foreach ($def in $upscaleDefs) { $script:UpscaleRows.Children.Add((New-SettingRow $def)) | Out-Null }
 foreach ($def in $qualityDefs) { $script:QualityRows.Children.Add((New-SettingRow $def)) | Out-Null }
+foreach ($def in $advDefs) { $script:AdvRows.Children.Add((New-SettingRow $def)) | Out-Null }
+
+$script:AdvCategories = @(
+    @{ Key = 'adv_display'; Section = 'adv_display'; TitleKey = 'adv_cat_display' },
+    @{ Key = 'adv_render'; Section = 'adv_render'; TitleKey = 'adv_cat_render' },
+    @{ Key = 'adv_system'; Section = 'adv_system'; TitleKey = 'adv_cat_system' }
+)
+$script:AdvCategoryIndex = 0
+
+function Update-AdvCategory {
+    if (-not $script:AdvRows) { return }
+    $filter = ''
+    try { $filter = [string]$script:AdvFilterBox.Text } catch { }
+    $filter = $filter.Trim().ToLowerInvariant()
+    $cat = $script:AdvCategories[[Math]::Min($script:AdvCategoryIndex, $script:AdvCategories.Count - 1)]
+    $count = 0
+    $rows = @()
+    try { $rows = @($script:AdvRows.Children) } catch { }
+    for ($i = 0; $i -lt [Math]::Min($rows.Count, $advDefs.Count); $i++) {
+        $def = $advDefs[$i]
+        $visible = $true
+        if ($filter) {
+            $needle = ($def.Key + ' ' + (T $def.Label) + ' ' + (T $def.Desc)).ToLowerInvariant()
+            $visible = $needle.Contains($filter)
+        } else {
+            $visible = ([string]$def.Section -eq [string]$cat.Section)
+        }
+        $row = $rows[$i]
+        if ($row -is [System.Windows.Controls.Border]) {
+            try { $row.Tag = [string]$def.Key } catch { }
+            $row.Visibility = if ($visible) { [System.Windows.Visibility]::Visible } else { [System.Windows.Visibility]::Collapsed }
+        }
+        if ($visible) { $count++ }
+    }
+    $titleKey = if ($filter) { 'advanced_filter_all' } else { [string]$cat.TitleKey }
+    $script:AdvSectionTitle.Text = T $titleKey
+    $script:AdvCountText.Text = Format-Text (T 'advanced_count_format') @([string]$count, [string]$advDefs.Count)
+}
+
+$script:AdvCategoryList.ItemsSource = @($script:AdvCategories | ForEach-Object { T ([string]$_.TitleKey) })
+$script:AdvCategoryList.SelectedIndex = 0
+try { Update-AdvCategory } catch { Append-LauncherLog ('ERROR adv category: ' + $_.Exception.Message) }
 
 function Load-UiFromSettings {
     $vals = Read-IniValues $script:SettingsPath
@@ -3360,23 +3733,26 @@ function Apply-Preset([string]$Name) {
 function Update-NavHighlight {
     $pairs = @(
         @{ Button = $script:NavMainBtn; Name = 'main' },
+        @{ Button = $script:NavAdvancedBtn; Name = 'advanced' },
         @{ Button = $script:NavBenchBtn; Name = 'benchmark' },
         @{ Button = $script:NavRecoveryBtn; Name = 'recovery' },
         @{ Button = $script:NavUpdateBtn; Name = 'update' }
     )
     foreach ($pair in $pairs) {
         if ([string]$pair.Name -eq $script:ActivePanel) {
-            $pair.Button.BorderBrush = New-HexBrush '#5CE8FF'
-            $pair.Button.Background = New-HexBrush '#24103A'
+            $pair.Button.BorderBrush = New-HexBrush '#7FEAFF'
+            $pair.Button.Background = New-HexBrush '#2F1050'
+            $pair.Button.Foreground = New-HexBrush '#FFFFFF'
         } else {
-            $pair.Button.BorderBrush = New-HexBrush '#FF2EA6'
-            $pair.Button.Background = New-HexBrush '#160A28'
+            $pair.Button.BorderBrush = New-HexBrush '#22FFFFFF'
+            $pair.Button.Background = New-HexBrush 'Transparent'
+            $pair.Button.Foreground = New-HexBrush '#D8C9EA'
         }
     }
 }
 
 function Set-Panel([string]$Name) {
-    $map = @{ main = $script:ContentGrid; benchmark = $script:BenchmarkPanel; recovery = $script:RecoveryPanel; update = $script:UpdatePanel }
+    $map = @{ main = $script:ContentGrid; advanced = $script:AdvancedPanel; benchmark = $script:BenchmarkPanel; recovery = $script:RecoveryPanel; update = $script:UpdatePanel }
     if (-not $map.ContainsKey($Name)) { $Name = 'main' }
     foreach ($key in $map.Keys) {
         if ($key -eq $Name) { $map[$key].Visibility = [System.Windows.Visibility]::Visible }
@@ -3384,7 +3760,17 @@ function Set-Panel([string]$Name) {
     }
     $script:ActivePanel = $Name
     Update-NavHighlight
-    if ($Name -eq 'benchmark') { Refresh-BenchmarkUi }
+    $panel = $map[$Name]
+    try {
+        $panel.Opacity = 0
+        $fade = New-Object System.Windows.Media.Animation.DoubleAnimation
+        $fade.From = 0.0
+        $fade.To = 1.0
+        $fade.Duration = [System.Windows.Duration]::new([TimeSpan]::FromMilliseconds(220))
+        $panel.BeginAnimation([System.Windows.UIElement]::OpacityProperty, $fade)
+    } catch { }
+    if ($Name -eq 'advanced') { try { Update-AdvCategory } catch { } }
+    elseif ($Name -eq 'benchmark') { Refresh-BenchmarkUi }
     elseif ($Name -eq 'recovery') { Refresh-RecoveryUi }
     elseif ($Name -eq 'update') { Refresh-UpdateUi }
 }
@@ -4424,36 +4810,71 @@ function Install-UpdateUi {
     }
 }
 
-function Update-BackgroundAnimation {
-    $script:AnimTick++
-    $phase = $script:AnimTick * 0.045
-    if ($script:SunGlow) {
-        $script:SunGlow.Opacity = 0.42 + 0.18 * [Math]::Sin($phase)
-    }
-    foreach ($scan in $script:ScanLines) {
-        $y = [double]$scan.Tag + $script:AnimTick * 1.8
-        if ($y -gt 720) { $y = -10 }
-        $scan.Tag = $y
-        [System.Windows.Controls.Canvas]::SetTop($scan, $y)
-    }
-    foreach ($p in $script:Particles) {
-        $p.X += $p.VX
-        $p.Y += $p.VY
-        if ($p.Y -gt 730) { $p.Y = -8; $p.X = Get-Random -Minimum 0 -Maximum 1180 }
-        if ($p.X -lt -8) { $p.X = 1188 } elseif ($p.X -gt 1188) { $p.X = -8 }
-        [System.Windows.Controls.Canvas]::SetLeft($p.Shape, $p.X)
-        [System.Windows.Controls.Canvas]::SetTop($p.Shape, $p.Y)
-        $p.Shape.Opacity = 0.22 + 0.38 * [Math]::Abs([Math]::Sin($phase + $p.Phase))
-    }
-    if ($script:NeonLine) {
-        $script:NeonLine.Opacity = 0.35 + 0.25 * [Math]::Sin($phase * 0.7)
-    }
+function Get-FxSize {
+    $w = 0.0
+    $h = 0.0
+    try { $w = [double]$script:BgCanvas.ActualWidth } catch { }
+    try { $h = [double]$script:BgCanvas.ActualHeight } catch { }
+    if ($w -le 0) { $w = 1360.0 }
+    if ($h -le 0) { $h = 820.0 }
+    return @($w, $h)
+}
+
+function Add-CanvasChild($Shape, [double]$X, [double]$Y, $Canvas) {
+    [System.Windows.Controls.Canvas]::SetLeft($Shape, $X)
+    [System.Windows.Controls.Canvas]::SetTop($Shape, $Y)
+    $Canvas.Children.Add($Shape) | Out-Null
+}
+
+function Make-GlowEllipse([double]$Size, [string]$Hex, [double]$Alpha) {
+    $glow = New-Object System.Windows.Shapes.Ellipse
+    $glow.Width = $Size
+    $glow.Height = $Size
+    $rg = New-Object System.Windows.Media.RadialGradientBrush
+    $rg.GradientStops.Add([System.Windows.Media.GradientStop]::new([System.Windows.Media.Color]::FromArgb([int]$Alpha, 255, 92, 214), 0.0))
+    $rg.GradientStops.Add([System.Windows.Media.GradientStop]::new([System.Windows.Media.Color]::FromArgb(0, 92, 232, 255), 1.0))
+    $glow.Fill = $rg
+    $glow.IsHitTestVisible = $false
+    return $glow
+}
+
+function Make-Ring([double]$Size, [string]$Hex, [double]$Dash, [double]$Thickness, [double]$Angle) {
+    $ring = New-Object System.Windows.Shapes.Ellipse
+    $ring.Width = $Size
+    $ring.Height = $Size
+    $ring.Stroke = New-HexBrush $Hex
+    $ring.StrokeThickness = $Thickness
+    if ($Dash -gt 0) { $ring.StrokeDashArray = @([double]$Dash, [double]($Dash * 0.6)) }
+    $rot = New-Object System.Windows.Media.RotateTransform
+    $rot.Angle = $Angle
+    $ring.RenderTransform = $rot
+    $ring.RenderTransformOrigin = [System.Windows.Point]::new(0.5, 0.5)
+    $ring.IsHitTestVisible = $false
+    return $ring
+}
+
+function Make-PolyShape([string]$Points, [string]$Hex, [double]$Thickness, [double]$Angle) {
+    $poly = New-Object System.Windows.Shapes.Polygon
+    $poly.Points = [System.Windows.Media.PointCollection]::new($Points)
+    $poly.Stroke = New-HexBrush $Hex
+    $poly.StrokeThickness = $Thickness
+    $poly.Fill = [System.Windows.Media.Brushes]::Transparent
+    $rot = New-Object System.Windows.Media.RotateTransform
+    $rot.Angle = $Angle
+    $poly.RenderTransform = $rot
+    $poly.RenderTransformOrigin = [System.Windows.Point]::new(0.5, 0.5)
+    $poly.IsHitTestVisible = $false
+    return $poly
 }
 
 function Initialize-Background {
     $script:AnimTick = 0
     $script:ScanLines = New-Object System.Collections.Generic.List[object]
     $script:Particles = New-Object System.Collections.Generic.List[object]
+    $script:Shards = New-Object System.Collections.Generic.List[object]
+    $script:GridLines = New-Object System.Collections.Generic.List[object]
+    $canvas = if ($script:FxCanvas) { $script:FxCanvas } else { $script:BgCanvas }
+    try { if ($canvas -and $canvas.Children) { $canvas.Children.Clear() } } catch { }
     $bgImage = Join-Path $script:AssetDir 'background.jpg'
     if (Test-Path -LiteralPath $bgImage -PathType Leaf) {
         try {
@@ -4468,72 +4889,163 @@ function Initialize-Background {
             $script:BgCanvas.Background = $brush
         } catch { }
     }
-    $glow = New-Object System.Windows.Shapes.Ellipse
-    $glow.Width = 420
-    $glow.Height = 420
-    $rg = New-Object System.Windows.Media.RadialGradientBrush
-    $rg.GradientStops.Add([System.Windows.Media.GradientStop]::new([System.Windows.Media.Color]::FromArgb(120, 255, 46, 166), 0.0))
-    $rg.GradientStops.Add([System.Windows.Media.GradientStop]::new([System.Windows.Media.Color]::FromArgb(0, 168, 92, 255), 1.0))
-    $glow.Fill = $rg
-    [System.Windows.Controls.Canvas]::SetLeft($glow, 380)
-    [System.Windows.Controls.Canvas]::SetTop($glow, -120)
-    $script:BgCanvas.Children.Add($glow) | Out-Null
+    # Neon sun glow + rotating HUD rings behind the content.
+    $glow = Make-GlowEllipse 620 '#FF5CD6' 132
     $script:SunGlow = $glow
+    Add-CanvasChild $glow 780 -240 $canvas
+    $ringA = Make-Ring 420 '#66FF2EA6' 4 1.4 0
+    $script:RingA = $ringA
+    Add-CanvasChild $ringA 880 60 $canvas
+    $ringB = Make-Ring 300 '#735CE8FF' 3 1.2 0
+    $script:RingB = $ringB
+    Add-CanvasChild $ringB 940 120 $canvas
+    $hex = Make-PolyShape '120,0 210,52 210,152 120,204 30,152 30,52' '#55FF2EA6' 1.2 0
+    $script:HexShape = $hex
+    Add-CanvasChild $hex 44 52 $canvas
+    # Slow drifting angular shards.
     $rng = [System.Random]::new(2077)
-    for ($i = 0; $i -lt 28; $i++) {
-        $bw = $rng.Next(24, 78)
-        $bh = $rng.Next(80, 320)
-        $rect = New-Object System.Windows.Shapes.Rectangle
-        $rect.Width = $bw
-        $rect.Height = $bh
-        $rect.Fill = New-HexBrush '#CC07040F'
-        [System.Windows.Controls.Canvas]::SetLeft($rect, $i * 44 - 12)
-        [System.Windows.Controls.Canvas]::SetTop($rect, 720 - $bh - 36)
-        $script:BgCanvas.Children.Add($rect) | Out-Null
+    for ($i = 0; $i -lt 8; $i++) {
+        $points = switch ($rng.Next(0, 3)) {
+            0 { '0,14 12,0 24,14 12,28' }
+            1 { '0,20 18,0 36,20 18,40' }
+            2 { '0,18 14,0 28,18 14,36' }
+        }
+        $shape = Make-PolyShape $points '#667FEAFF' 1.0 0
+        $item = @{
+            Shape = $shape
+            X = [double]($rng.Next(0, 1300))
+            Y = [double]($rng.Next(60, 680))
+            VX = ($rng.NextDouble() * 0.7 - 0.35)
+            VY = ($rng.NextDouble() * 0.7 - 0.35)
+            Rot = [double]($rng.Next(0, 360))
+            RotSpeed = ($rng.NextDouble() * 0.8 - 0.4)
+            Phase = $rng.NextDouble() * 6.28
+        }
+        Add-CanvasChild $shape ([double]$item.X) ([double]$item.Y) $canvas
+        $script:Shards.Add($item)
     }
-    for ($i = 0; $i -lt 42; $i++) {
-        $dot = New-Object System.Windows.Shapes.Rectangle
-        $dot.Width = $rng.Next(2, 5)
-        $dot.Height = $rng.Next(3, 8)
-        $col = @('#E6FF2EA6', '#E65CE8FF', '#E6FFE066', '#E6A85CFF')[$rng.Next(0, 4)]
+    # Soft particles rising through the window.
+    for ($i = 0; $i -lt 34; $i++) {
+        $dot = New-Object System.Windows.Shapes.Ellipse
+        $side = $rng.Next(2, 5)
+        $dot.Width = $side
+        $dot.Height = $side
+        $col = @('#CCFF2EA6', '#CC5CE8FF', '#CCFFE066', '#CCA85CFF')[$rng.Next(0, 4)]
         $dot.Fill = New-HexBrush $col
-        $dot.Opacity = 0.45
-        [System.Windows.Controls.Canvas]::SetLeft($dot, $rng.Next(20, 1140))
-        [System.Windows.Controls.Canvas]::SetTop($dot, $rng.Next(200, 620))
-        $script:BgCanvas.Children.Add($dot) | Out-Null
+        $dot.IsHitTestVisible = $false
+        $item = @{
+            Shape = $dot
+            X = [double]($rng.Next(10, 1320))
+            Y = [double]($rng.Next(40, 760))
+            VX = ($rng.NextDouble() * 0.6 - 0.3)
+            VY = (0.5 + $rng.NextDouble() * 1.6)
+            Phase = $rng.NextDouble() * 6.28
+        }
+        Add-CanvasChild $dot ([double]$item.X) ([double]$item.Y) $canvas
+        $script:Particles.Add($item)
     }
+    # Scanning lines + faint perspective floor.
     for ($i = 0; $i -lt 2; $i++) {
         $scan = New-Object System.Windows.Shapes.Rectangle
-        $scan.Width = 1180
-        $scan.Height = 1.5
-        $scan.Fill = New-HexBrush '#665CE8FF'
-        $scan.Tag = -20 - ($i * 360)
-        [System.Windows.Controls.Canvas]::SetTop($scan, [double]$scan.Tag)
-        $script:BgCanvas.Children.Add($scan) | Out-Null
+        $scan.Width = 220
+        $scan.Height = 1.4
+        $scan.Fill = New-HexBrush '#557FEAFF'
+        $scan.IsHitTestVisible = $false
+        $scan.Tag = -260.0 - ($i * 520.0)
+        Add-CanvasChild $scan 0 ([double]$scan.Tag) $canvas
         $script:ScanLines.Add($scan)
     }
-    $line = New-Object System.Windows.Shapes.Rectangle
-    $line.Width = 1180
-    $line.Height = 2
-    $line.Fill = New-HexBrush '#AAFF2EA6'
-    [System.Windows.Controls.Canvas]::SetTop($line, 652)
-    $script:BgCanvas.Children.Add($line) | Out-Null
-    $script:NeonLine = $line
-    for ($i = 0; $i -lt 26; $i++) {
-        $dot = New-Object System.Windows.Shapes.Ellipse
-        $dot.Width = $rng.Next(2, 5)
-        $dot.Height = $dot.Width
-        $color = if ($i % 2 -eq 0) { '#CC5CE8FF' } else { '#CCFF2EA6' }
-        $dot.Fill = New-HexBrush $color
-        [System.Windows.Controls.Canvas]::SetLeft($dot, $rng.Next(0, 1180))
-        [System.Windows.Controls.Canvas]::SetTop($dot, $rng.Next(0, 720))
-        $script:BgCanvas.Children.Add($dot) | Out-Null
-        $script:Particles.Add(@{ Shape = $dot; X = [double]$rng.Next(0, 1180); Y = [double]$rng.Next(0, 720); VX = ($rng.NextDouble() * 0.8 - 0.4); VY = (0.5 + $rng.NextDouble() * 1.4); Phase = $rng.NextDouble() * 6.28 })
+    for ($i = 0; $i -lt 14; $i++) {
+        $line = New-Object System.Windows.Shapes.Line
+        $line.Stroke = New-HexBrush '#1D5CE8FF'
+        $line.StrokeThickness = 1
+        $line.IsHitTestVisible = $false
+        $line.Tag = [double]$i
+        $canvas.Children.Add($line) | Out-Null
+        $script:GridLines.Add($line)
     }
+    $script:NeonLine = $null
     $script:AnimTimer = New-Object System.Windows.Threading.DispatcherTimer
     $script:AnimTimer.Interval = [TimeSpan]::FromMilliseconds(33)
     $script:AnimTimer.Add_Tick({ Update-BackgroundAnimation })
     $script:AnimTimer.Start()
+}
+
+function Update-BackgroundAnimation {
+    $script:AnimTick++
+    $phase = $script:AnimTick * 0.045
+    $size = Get-FxSize
+    $w = [double]$size[0]
+    $h = [double]$size[1]
+    if ($script:SunGlow) {
+        $x = $w * 0.80 - ($script:SunGlow.Width / 2.0)
+        $y = $h * 0.08 - ($script:SunGlow.Height / 2.0)
+        [System.Windows.Controls.Canvas]::SetLeft($script:SunGlow, $x)
+        [System.Windows.Controls.Canvas]::SetTop($script:SunGlow, $y)
+        $script:SunGlow.Opacity = 0.24 + 0.12 * (1.0 + [Math]::Sin($phase * 0.6)) / 2.0
+    }
+    if ($script:RingA) {
+        $rot = [System.Windows.Media.RotateTransform]$script:RingA.RenderTransform
+        $rot.Angle = ($script:AnimTick * 0.35) % 360.0
+        [System.Windows.Controls.Canvas]::SetLeft($script:RingA, $w * 0.78 - ($script:RingA.Width / 2.0))
+        [System.Windows.Controls.Canvas]::SetTop($script:RingA, $h * 0.06 - ($script:RingA.Height / 2.0))
+        $script:RingA.Opacity = 0.35 + 0.18 * (1.0 + [Math]::Sin($phase * 0.8)) / 2.0
+    }
+    if ($script:RingB) {
+        $rot = [System.Windows.Media.RotateTransform]$script:RingB.RenderTransform
+        $rot.Angle = 360.0 - (($script:AnimTick * 0.6) % 360.0)
+        [System.Windows.Controls.Canvas]::SetLeft($script:RingB, $w * 0.78 - ($script:RingB.Width / 2.0))
+        [System.Windows.Controls.Canvas]::SetTop($script:RingB, $h * 0.10 - ($script:RingB.Height / 2.0))
+        $script:RingB.Opacity = 0.28 + 0.14 * (1.0 + [Math]::Sin($phase * 1.1 + 1.1)) / 2.0
+    }
+    if ($script:HexShape) {
+        $rot = [System.Windows.Media.RotateTransform]$script:HexShape.RenderTransform
+        $rot.Angle = 360.0 - (($script:AnimTick * 0.22) % 360.0)
+        [System.Windows.Controls.Canvas]::SetLeft($script:HexShape, $w * 0.05 - 30.0)
+        [System.Windows.Controls.Canvas]::SetTop($script:HexShape, $h * 0.05 - 30.0)
+        $script:HexShape.Opacity = 0.35 + 0.2 * (1.0 + [Math]::Sin($phase * 0.9 + 2.2)) / 2.0
+    }
+    foreach ($item in $script:Shards) {
+        $item.X += $item.VX
+        $item.Y += $item.VY
+        if ($item.X -lt -60) { $item.X = $w + 40 } elseif ($item.X -gt $w + 60) { $item.X = -40 }
+        if ($item.Y -lt -60) { $item.Y = $h + 40 } elseif ($item.Y -gt $h + 60) { $item.Y = -40 }
+        $item.Rot += $item.RotSpeed
+        $rot = [System.Windows.Media.RotateTransform]$item.Shape.RenderTransform
+        $rot.Angle = $item.Rot % 360.0
+        [System.Windows.Controls.Canvas]::SetLeft($item.Shape, $item.X)
+        [System.Windows.Controls.Canvas]::SetTop($item.Shape, $item.Y)
+        $item.Shape.Opacity = 0.18 + 0.22 * (1.0 + [Math]::Sin($phase + $item.Phase)) / 2.0
+    }
+    foreach ($p in $script:Particles) {
+        $p.X += $p.VX
+        $p.Y -= $p.VY
+        if ($p.Y -lt -12) { $p.Y = $h + 10; $p.X = Get-Random -Minimum 10 -Maximum ([int]([Math]::Max(20, $w - 20))) }
+        if ($p.X -lt -12) { $p.X = $w + 10 } elseif ($p.X -gt $w + 12) { $p.X = -10 }
+        [System.Windows.Controls.Canvas]::SetLeft($p.Shape, $p.X)
+        [System.Windows.Controls.Canvas]::SetTop($p.Shape, $p.Y)
+        $p.Shape.Opacity = 0.22 + 0.38 * (1.0 + [Math]::Abs([Math]::Sin($phase + $p.Phase))) / 2.0
+    }
+    foreach ($scan in $script:ScanLines) {
+        $y = [double]$scan.Tag + 2.4
+        if ($y -gt ($h + 40)) { $y = -40.0 }
+        $scan.Tag = $y
+        [System.Windows.Controls.Canvas]::SetLeft($scan, ($w - $scan.Width) * ((1.0 + [Math]::Sin($phase * 0.4)) / 2.0))
+        [System.Windows.Controls.Canvas]::SetTop($scan, $y)
+        $scan.Opacity = 0.22 + 0.24 * (1.0 + [Math]::Sin($phase * 1.4)) / 2.0
+    }
+    foreach ($line in $script:GridLines) {
+        $i = [int]$line.Tag
+        $x1 = 0.0
+        $x2 = $w
+        $y = $h * 0.62 + ($i + ($script:AnimTick * 0.08 % 1.0)) * ($h * 0.055)
+        if ($y -gt $h) { $y = $h * 0.62 }
+        $line.X1 = $x1
+        $line.Y1 = $y
+        $line.X2 = $x2
+        $line.Y2 = $y
+        $line.Opacity = 0.10 + 0.10 * (1.0 + [Math]::Sin($phase + $i * 0.4)) / 2.0
+    }
 }
 
 function Set-Busy([bool]$Busy) {
@@ -4544,6 +5056,9 @@ function Set-Busy([bool]$Busy) {
         $script:BenchRunsPrevBtn, $script:BenchRunsNextBtn, $script:BenchPrevABtn, $script:BenchNextABtn, $script:BenchPrevBBtn, $script:BenchNextBBtn,
         $script:RecCreateBtn, $script:RecRestoreBtn, $script:RecPrevBtn, $script:RecNextBtn, $script:RecAutoPrevBtn, $script:RecAutoNextBtn, $script:RecScanBtn, $script:RecSaveHealthyBtn, $script:RecRollbackBtn)) {
         $ctrl.IsEnabled = -not $Busy
+    }
+    foreach ($nav in @($script:NavMainBtn, $script:NavAdvancedBtn, $script:NavBenchBtn, $script:NavRecoveryBtn, $script:NavUpdateBtn)) {
+        $nav.IsEnabled = $true
     }
     if (-not $Busy) {
         $script:RestoreBtn.IsEnabled = ($script:Backups.Count -gt 0)
@@ -4733,6 +5248,20 @@ function Start-BackgroundMaintenance {
 
 function Initialize-Ui {
     try { Append-LauncherLog 'startup: initialize-ui' } catch { }
+    try {
+        $wa = [System.Windows.SystemParameters]::WorkArea
+        $w = [Math]::Min([double]$script:Window.Width, [double]$wa.Width - 24.0)
+        $h = [Math]::Min([double]$script:Window.Height, [double]$wa.Height - 24.0)
+        $w = [Math]::Max([double]$script:Window.MinWidth, $w)
+        $h = [Math]::Max([double]$script:Window.MinHeight, $h)
+        $script:Window.Width = $w
+        $script:Window.Height = $h
+        $script:Window.WindowStartupLocation = [System.Windows.WindowStartupLocation]::Manual
+        $script:Window.Left = [Math]::Max(0.0, $wa.Left + (($wa.Width - $w) / 2.0))
+        $script:Window.Top = [Math]::Max(0.0, $wa.Top + (($wa.Height - $h) / 2.0))
+        $script:Window.ShowActivated = $true
+        $script:Window.ShowInTaskbar = $true
+    } catch { }
     $iconPath = Join-Path $script:AssetDir 'icon.png'
     if (-not (Test-Path -LiteralPath $iconPath -PathType Leaf)) { $iconPath = Join-Path $script:AssetDir 'icon.ico' }
     if (Test-Path -LiteralPath $iconPath -PathType Leaf) {
@@ -4773,15 +5302,22 @@ function Initialize-Ui {
     $script:UpdTimer.Interval = [TimeSpan]::FromMilliseconds(600)
     $script:UpdTimer.Add_Tick({ Update-UpdateDownload })
 
-    $script:TitleBrandPanel.Add_MouseLeftButtonDown({ param($s, $e) if ($e.ButtonState -eq [System.Windows.Input.MouseButtonState]::Pressed) { try { $script:Window.DragMove() } catch { } } })
+    $script:TitleBrandPanel.Add_MouseLeftButtonDown({ param($s, $e) if ($e.ButtonState -eq [System.Windows.Input.MouseButtonState]::Pressed) { try { if ($e.ClickCount -eq 2) { if ($script:Window.WindowState -eq [System.Windows.WindowState]::Maximized) { $script:Window.WindowState = [System.Windows.WindowState]::Normal } else { $script:Window.WindowState = [System.Windows.WindowState]::Maximized } } else { $script:Window.DragMove() } } catch { } } })
     $script:MinBtn.Add_Click({ $script:Window.WindowState = [System.Windows.WindowState]::Minimized })
     $script:CloseBtn.Add_Click({ $script:Window.Close() })
     $script:LangEnBtn.Add_Click({ Update-Language 'en' })
     $script:LangFaBtn.Add_Click({ Update-Language 'fa' })
+    $script:Window.Add_SizeChanged({ param($s, $e) try { if ($script:AnimTimer) { $script:AnimTimer.Stop(); $script:AnimTimer.Start() } } catch { } })
     $script:NavMainBtn.Add_Click({ Set-Panel 'main' })
+    $script:NavAdvancedBtn.Add_Click({ Set-Panel 'advanced' })
     $script:NavBenchBtn.Add_Click({ Set-Panel 'benchmark' })
     $script:NavRecoveryBtn.Add_Click({ Set-Panel 'recovery' })
     $script:NavUpdateBtn.Add_Click({ Set-Panel 'update' })
+    try { $script:AdvCategoryList.Add_SelectionChanged({ $script:AdvCategoryIndex = [Math]::Max(0, $script:AdvCategoryList.SelectedIndex); Update-AdvCategory }) } catch { }
+    try { $script:AdvFilterBox.Add_TextChanged({ Update-AdvCategory }) } catch { }
+    try { $script:AdvFilterClearBtn.Add_Click({ $script:AdvFilterBox.Clear(); $script:AdvFilterBox.Focus(); Update-AdvCategory }) } catch { }
+    $script:MaxBtn.Add_Click({ try { if ($script:Window.WindowState -eq [System.Windows.WindowState]::Maximized) { $script:Window.WindowState = [System.Windows.WindowState]::Normal } else { $script:Window.WindowState = [System.Windows.WindowState]::Maximized } } catch { } })
+    try { $script:Window.Add_MouseLeftButtonUp({ try { $script:Window.Activate() | Out-Null } catch { } }) } catch { }
     $script:DetectBtn.Add_Click({
         $found = Find-GameFolder $script:BuildRoot ''
         if ($found) { [void](Save-GameDir $found) }
@@ -4946,24 +5482,34 @@ function Initialize-Ui {
     $script:Window.Add_Loaded({
         try {
             Append-LauncherLog 'startup: loaded'
-            Load-UiFromSettings
-            Update-LanguageUi
-            Refresh-GamePath
-            Refresh-Backups
-            $themeState = 'missing'
-            try { $themeState = Initialize-CyberTheme $script:BuildRoot } catch { }
-            Add-Log (T 'log_launcher_started')
-            Add-Log ((T 'log_settings_path') -f $script:SettingsPath)
-            if ($script:GameDir) { Add-Log ((T 'log_game_folder') -f $script:GameDir) }
-            if ($themeState -eq 'applied') { Add-Log (T 'status_theme_applied') }
-            elseif ($themeState -eq 'kept') { Add-Log (T 'status_theme_exists') }
-            Set-Panel 'main'
-            Refresh-BenchmarkUi
-            Refresh-RecoveryUi
-            Refresh-UpdateUi
-            Set-Status (T 'status_ready')
-            $script:Window.Activate() | Out-Null
-            Append-LauncherLog 'startup: window-ready'
+            $loadedSteps = @(
+                @{ Step = 'ui-settings'; Block = { Load-UiFromSettings } },
+                @{ Step = 'ui-language'; Block = { Update-LanguageUi } },
+                @{ Step = 'ui-game-path'; Block = { Refresh-GamePath } },
+                @{ Step = 'ui-backups'; Block = { Refresh-Backups } },
+                @{ Step = 'ui-theme'; Block = { $themeState = Initialize-CyberTheme $script:BuildRoot; Add-Log (T 'log_launcher_started'); Add-Log ((T 'log_settings_path') -f $script:SettingsPath); if ($script:GameDir) { Add-Log ((T 'log_game_folder') -f $script:GameDir); if ($themeState -eq 'applied') { Add-Log (T 'status_theme_applied') } elseif ($themeState -eq 'kept') { Add-Log (T 'status_theme_exists') } } } }
+            )
+            foreach ($step in $loadedSteps) {
+                try { & $step.Block } catch {
+                    Append-LauncherLog ('ERROR ' + [string]$step.Step + ': ' + $_.Exception.Message + ' | ' + $_.ScriptStackTrace)
+                }
+            }
+            try { Set-Panel 'main' } catch { Append-LauncherLog ('ERROR panel: ' + $_.Exception.Message) }
+            try { Refresh-BenchmarkUi } catch { Append-LauncherLog ('ERROR bench ui: ' + $_.Exception.Message) }
+            try { Refresh-RecoveryUi } catch { Append-LauncherLog ('ERROR rec ui: ' + $_.Exception.Message) }
+            try { Refresh-UpdateUi } catch { Append-LauncherLog ('ERROR upd ui: ' + $_.Exception.Message) }
+            try { Update-AdvCategory } catch { Append-LauncherLog ('ERROR adv category: ' + $_.Exception.Message) }
+            try { Set-Status (T 'status_ready') } catch { }
+            try {
+                $script:Window.ShowInTaskbar = $true
+                $script:Window.ShowActivated = $true
+                $script:Window.WindowState = [System.Windows.WindowState]::Normal
+                $script:Window.Activate() | Out-Null
+                $script:Window.Focus() | Out-Null
+                $script:Window.Topmost = $true
+                $script:Window.Topmost = $false
+            } catch { }
+            Append-LauncherLog ('startup: window-ready size=' + [string]$script:Window.ActualWidth + 'x' + [string]$script:Window.ActualHeight + ' state=' + [string]$script:Window.WindowState)
             $script:StartupTimer = New-Object System.Windows.Threading.DispatcherTimer
             $script:StartupTimer.Interval = [TimeSpan]::FromMilliseconds(800)
             $script:StartupTimer.Add_Tick({

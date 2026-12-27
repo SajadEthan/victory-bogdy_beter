@@ -87,7 +87,16 @@ static class Program
             psi.WorkingDirectory = dir;
             psi.UseShellExecute = false;
             psi.CreateNoWindow = true;
-            Process.Start(psi);
+            Process process = Process.Start(psi);
+            if (process == null)
+            {
+                Fail("Windows PowerShell did not start: no process handle.");
+                return;
+            }
+            if (process.WaitForExit(8000) && process.ExitCode != 0)
+            {
+                Fail("Launcher exited with code " + process.ExitCode + ". See launcher.log in %LOCALAPPDATA%\\VIctoryBogdy\\cyberpunk-rdna2-launcher for the error.");
+            }
         }
         catch (Exception ex)
         {

@@ -1940,7 +1940,9 @@ function Invoke-SelfTest {
         foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
             if (-not $parsedWindow.FindName($uiName)) { throw "launcher xaml missing control: $uiName" }
         }
+        Mark-Phase 'xaml-names'
         $parsedStyle = $parsedWindow.FindResource('NeonButton')
+        Mark-Phase 'xaml-findres'
         if (-not $parsedStyle) { throw 'launcher xaml missing NeonButton style' }
         foreach ($key in @('adv_display', 'adv_render', 'adv_system')) {
             if (@($script:SettingDefs | Where-Object { $_.Section -eq $key }).Count -lt 1) { throw "no advanced rows for section: $key" }
@@ -1948,6 +1950,7 @@ function Invoke-SelfTest {
         foreach ($def in @($script:SettingDefs | Where-Object { $_.Section -like 'adv_*' })) {
             if ($def.Choices.Count -lt 2) { throw "advanced row needs choices: $($def.Key)" }
         }
+        Mark-Phase 'xaml-advchecks'
         foreach ($labelKey in @('advanced_title', 'advanced_intro', 'advanced_filter', 'advanced_filter_clear', 'adv_cat_display', 'adv_cat_render', 'adv_cat_system', 'advanced_count_format', 'maximize')) {
             if (-not $en.ContainsKey($labelKey)) { throw "missing advanced ui key: $labelKey" }
         }

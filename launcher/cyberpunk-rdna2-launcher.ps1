@@ -1944,18 +1944,25 @@ function Invoke-SelfTest {
             Write-Host ("[selftest] variant " + [string]$variant.Name + " parse begin")
             $variantWindow = [Windows.Markup.XamlReader]::Parse($variantXaml)
             Write-Host ("[selftest] variant " + [string]$variant.Name + " parse ok")
-            $null = $variantWindow.FindName('QualityRows')
-            Write-Host ("[selftest] variant " + [string]$variant.Name + " findname-ok")
+            foreach ($vn in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
+                $null = $variantWindow.FindName($vn)
+            }
+            Write-Host ("[selftest] variant " + [string]$variant.Name + " findnames-ok")
+            $null = $variantWindow.FindResource('NeonButton')
+            Write-Host ("[selftest] variant " + [string]$variant.Name + " findres-ok")
         }
         Write-Host '[selftest] original parse begin'
         try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlFull) }
         catch { throw ('launcher xaml parse failed: ' + $_.Exception.Message) }
         Write-Host '[selftest] original parse ok'
-        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
+        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList')) {
             Write-Host ("[selftest] findname " + $uiName)
             if (-not $parsedWindow.FindName($uiName)) { throw "launcher xaml missing control: $uiName" }
         }
+        Write-Host '[selftest] findname MaxBtn'
+        if (-not $parsedWindow.FindName('MaxBtn')) { throw 'launcher xaml missing control: MaxBtn' }
         Mark-Phase 'xaml-names'
+        Write-Host '[selftest] findres NeonButton'
         $parsedStyle = $parsedWindow.FindResource('NeonButton')
         Mark-Phase 'xaml-findres'
         if (-not $parsedStyle) { throw 'launcher xaml missing NeonButton style' }

@@ -1,0 +1,140 @@
+name: restyle launcher and publish
+
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/restyle-launcher.yml'
+      - 'redesign-ui/cyberpunk-rdna2-launcher.xaml'
+      - 'redesign-ui/launcher/lang/en.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restyle:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate, smoke test and package the restyled launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $src = Join-Path $root 'redesign-ui'
+          $zipPath = Join-Path $root 'cyberpunk-rdna2-launcher-VISUAL-REDESIGN.zip'
+          $batPath = Join-Path $root 'Cyberpunk-Launcher-Setup.bat'
+          $work = Join-Path $env:RUNNER_TEMP 'restyle-launcher'
+          if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+          New-Item -ItemType Directory -Force $work | Out-Null
+          $stage = Join-Path $work 'stage'
+          $launcherDir = Join-Path $stage 'cyberpunk-rdna2-launcher'
+          New-Item -ItemType Directory -Force $launcherDir | Out-Null
+          foreach ($name in 'cyberpunk-rdna2-launcher.exe', 'cyberpunk-rdna2-launcher.xaml', 'CYBERPUNK-RDNA2-LAUNCHER.cmd', 'release-info.json', 'launcher') {
+            $srcItem = Join-Path $src $name
+            if (-not (Test-Path -LiteralPath $srcItem)) { throw "Missing redesign-ui item: $name" }
+            Copy-Item -LiteralPath $srcItem -Destination (Join-Path $launcherDir $name) -Recurse -Force
+          }
+          $xamlPath = Join-Path $launcherDir 'cyberpunk-rdna2-launcher.xaml'
+
+          Write-Host '--- XAML parse check ---'
+          $checkFile = Join-Path $work 'parse-check.ps1'
+          @(
+            'Add-Type -AssemblyName PresentationFramework',
+            'Add-Type -AssemblyName PresentationCore',
+            'Add-Type -AssemblyName WindowsBase',
+            '$text = [IO.File]::ReadAllText($env:LAUNCHER_XAML)',
+            '$dir = [IO.Path]::GetDirectoryName($env:LAUNCHER_XAML)',
+            '$base = ([Uri]($dir + "\")).AbsoluteUri',
+            '$text = $text.Replace("pack://siteoforigin:,,,/", $base)',
+            '$w = [Windows.Markup.XamlReader]::Parse($text)',
+            'if ($null -eq $w) { throw "XAML parsed to nothing." }',
+            'Write-Output "PARSE_OK"'
+          ) | Set-Content -LiteralPath $checkFile -Encoding ascii
+          $env:LAUNCHER_XAML = $xamlPath
+          $parseOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $checkFile 2>&1
+          $parseText = ($parseOut | Out-String).Trim()
+          Write-Host $parseText
+          if ($parseText -notmatch 'PARSE_OK') { throw ('Launcher XAML does not parse: ' + $parseText) }
+
+          Write-Host '--- Launcher smoke run ---'
+          $exe = Join-Path $launcherDir 'cyberpunk-rdna2-launcher.exe'
+          $realLad = [Environment]::GetFolderPath('LocalApplicationData')
+          $log = Join-Path $realLad 'VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log'
+          if (Test-Path -LiteralPath $log) { Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue }
+          $out = Join-Path $work 'out.txt'
+          $err = Join-Path $work 'err.txt'
+          $p = Start-Process -FilePath $exe -WorkingDirectory $launcherDir -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 12
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          $logText = ''
+          if (Test-Path -LiteralPath $log) { $logText = [IO.File]::ReadAllText($log) }
+          Write-Host ("ALIVE_AFTER_12S=" + $alive)
+          Write-Host '--- launcher.log ---'
+          Write-Host $logText
+          if (Test-Path -LiteralPath $err) { Write-Host '--- stderr ---'; Get-Content -LiteralPath $err -Tail 40 }
+          if (-not $alive) { throw 'Launcher exited early.' }
+          if ($logText -match 'Launcher XAML parse error|FATAL|ERROR loaded') { throw 'Launcher logged a startup/XAML error.' }
+          if ($logText -notmatch 'startup: window-ready') { throw 'Launcher never reached window-ready.' }
+
+          Write-Host '--- Packaging ---'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $repack = Join-Path $work 'repack'
+          New-Item -ItemType Directory -Force $repack | Out-Null
+          Copy-Item -LiteralPath $launcherDir -Destination (Join-Path $repack 'cyberpunk-rdna2-launcher') -Recurse -Force
+          $newRepoZip = Join-Path $work 'redesign.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($repack, $newRepoZip)
+          Copy-Item -LiteralPath $newRepoZip -Destination $zipPath -Force
+          $flat = Join-Path $work 'flat'
+          New-Item -ItemType Directory -Force $flat | Out-Null
+          foreach ($item in Get-ChildItem -LiteralPath $launcherDir) {
+            Copy-Item -LiteralPath $item.FullName -Destination (Join-Path $flat $item.Name) -Recurse -Force
+          }
+          $batZip = Join-Path $work 'launcher.zip'
+          [IO.Compression.ZipFile]::CreateFromDirectory($flat, $batZip)
+          $text = [IO.File]::ReadAllText($batPath)
+          $marker = ':DATA:'
+          $idx = $text.LastIndexOf($marker)
+          if ($idx -lt 0) { throw 'The BAT has no :DATA: section.' }
+          $header = $text.Substring(0, $idx + $marker.Length)
+          $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($batZip))
+          $sb = New-Object System.Text.StringBuilder
+          for ($i = 0; $i -lt $b64.Length; $i += 76) {
+            $len = [Math]::Min(76, $b64.Length - $i)
+            [void]$sb.Append($b64.Substring($i, $len))
+            [void]$sb.Append("`r`n")
+          }
+          $newBat = $header + "`r`n" + $sb.ToString()
+          [IO.File]::WriteAllText($batPath, $newBat, [Text.Encoding]::ASCII)
+          Write-Host ("BAT chars: " + $newBat.Length)
+
+      - name: Commit the restyled launcher zip and BAT
+        shell: pwsh
+        run: |
+          git config user.email 'ci@cyberpunk-rdna2.local'
+          git config user.name 'cyberpunk-rdna2'
+          git add -- Cyberpunk-Launcher-Setup.bat cyberpunk-rdna2-launcher-VISUAL-REDESIGN.zip
+          if (git diff --cached --name-only) {
+            git commit -m 'Publish restyled launcher package and setup BAT'
+            git push
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Upload restyled launcher assets to the releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $bat = Join-Path (Get-Location) 'Cyberpunk-Launcher-Setup.bat'
+          $zip = Join-Path (Get-Location) 'cyberpunk-rdna2-launcher-VISUAL-REDESIGN.zip'
+          foreach ($tag in 'cyberpunk-rdna2-launcher-standalone', 'cyberpunk-rdna2-core-12') {
+            gh release view $tag --json tagName 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+              gh release upload $tag $bat $zip --clobber
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }

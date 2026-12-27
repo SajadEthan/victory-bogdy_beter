@@ -368,6 +368,7 @@ namespace CyberpunkRdna2
             WriteFile(Path.Combine(updRoot, "mods", "BogdyMenu", "other.ini"), "keep-mod");
             WriteFile(Path.Combine(updRoot, "user-save.txt"), "keep-save");
             string updState = Path.Combine(tempBase, "update-state");
+            Recovery.SaveHealthySnapshot(updRoot, updState, "Core 6");
             UpdateInstallResult install = Recovery.InstallUpdateFromZip(updZip, updRoot, updState, "Core 7", "cyberpunk-rdna2-core-8", updZipSha);
             Check(install.Installed.Count >= 4, "update install count");
             Check(File.ReadAllText(Path.Combine(updRoot, "victory-amd.exe")) == "new-exe", "update install exe");

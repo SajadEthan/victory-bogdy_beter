@@ -1796,7 +1796,6 @@ function Get-BenchComparisonText {
 }
 
 function Invoke-SelfTest {
-    function Mark-Phase([string]$Name) { Write-Host ("[selftest] phase: " + $Name) }
     $script:BuildRoot = Resolve-LauncherRoot $Root
     $script:LauncherDir = Join-Path $script:BuildRoot 'launcher'
     if (-not (Test-Path -LiteralPath (Join-Path $script:LauncherDir 'lang') -PathType Container)) { $script:LauncherDir = $PSScriptRoot }
@@ -1825,14 +1824,12 @@ function Invoke-SelfTest {
             if (-not (Test-Path -LiteralPath (Join-Path $script:AssetDir $asset) -PathType Leaf)) { throw "asset missing: $asset" }
         }
 
-        Mark-Phase 'language-theme-assets'
         $game = Join-Path $tempBase 'game'
         New-Item -ItemType Directory -Force -Path $game | Out-Null
         if (Test-GameFolder $game) { throw 'empty folder accepted as game folder' }
         [IO.File]::WriteAllText((Join-Path $game 'game_scarlett_master.exe'), 'stub')
         if (-not (Test-GameFolder $game)) { throw 'valid game folder rejected' }
 
-        Mark-Phase 'game-folder'
         $dataDir = Join-Path $script:LocalAppData 'VIctoryBogdy\data\7952987A'
         New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
         $settings = Join-Path $dataDir 'settings.ini'
@@ -1855,7 +1852,6 @@ function Invoke-SelfTest {
         $restored = Read-IniValues $settings
         if ($restored['upscaler'] -ne 'xess') { throw 'restore failed' }
 
-        Mark-Phase 'setting-defs'
         foreach ($def in $script:SettingDefs) {
             if (-not $en.ContainsKey([string]$def.Label)) { throw "missing label key: $($def.Label)" }
             if (-not $en.ContainsKey([string]$def.Desc)) { throw "missing desc key: $($def.Desc)" }
@@ -1878,7 +1874,6 @@ function Invoke-SelfTest {
         foreach ($key in @('rdna2_quality', 'shadow_alpha_shadow_quality', 'ped_max_texture_quality', 'water_reflection_ssr', 'water_reflection_res_x', 'tex_lod_scale_buildings', 'texture_streaming_quality', 'imposter_quality', 'resolution', 'fps_mode', 'texture_preset', 'vram_target')) {
             if (-not $seenKeys.ContainsKey($key)) { throw "missing setting row: $key" }
         }
-        Mark-Phase 'preset-validation'
         foreach ($name in $script:Presets.Keys) {
             $preset = $script:Presets[$name]
             foreach ($key in $preset.Values.Keys) {
@@ -1888,7 +1883,6 @@ function Invoke-SelfTest {
             }
         }
 
-        Mark-Phase 'theme-init'
         $themeRoot = Join-Path $tempBase 'theme-root'
         $mods = Join-Path $themeRoot 'mods\BogdyMenu'
         New-Item -ItemType Directory -Force -Path (Join-Path $mods 'themes') | Out-Null
@@ -1916,7 +1910,6 @@ function Invoke-SelfTest {
             if (-not $en.ContainsKey($k)) { throw "missing ui key: $k" }
         }
 
-        Mark-Phase 'wpf-addtype'
         Add-Type -AssemblyName PresentationFramework
         Add-Type -AssemblyName PresentationCore
         Add-Type -AssemblyName WindowsBase
@@ -1925,46 +1918,14 @@ function Invoke-SelfTest {
         $selfSource = [IO.File]::ReadAllText($selfScript, [Text.Encoding]::UTF8)
         $xamlMatch = [regex]::Match($selfSource, "(?s)\`$xaml = @'\r?\n(.*?)\r?\n'@")
         if (-not $xamlMatch.Success) { throw 'launcher xaml block missing' }
-        Mark-Phase 'xaml-parse'
-        $styleFragIndex = 0
-        foreach ($styleFrag in [regex]::Matches($xamlMatch.Groups[1].Value, '(?s)<Style\b.*?</Style>')) {
-            $styleFragIndex++
-            try { $null = [Windows.Markup.XamlReader]::Parse($styleFrag.Value) } catch { Write-Host ("[selftest] style fragment " + [string]$styleFragIndex + " failed: " + $_.Exception.Message) }
-            Write-Host ("[selftest] xaml-style-" + [string]$styleFragIndex + " ok")
-        }
         $parsedWindow = $null
-        Mark-Phase 'xaml-variants'
-        $xamlFull = $xamlMatch.Groups[1].Value
-        foreach ($variant in @(
-            @{ Name = 'a-noscrollbar'; Pattern = '(?s)\r?\n\s*<Style TargetType="ScrollBar">.*?</Style>' },
-            @{ Name = 'b-notooltip'; Pattern = '(?s)\r?\n\s*<Style TargetType="ToolTip">.*?</Style>' },
-            @{ Name = 'c-nolistboxstyle'; Pattern = '(?s)<ListBox\.ItemContainerStyle>.*?</ListBox\.ItemContainerStyle>' }
-        )) {
-            $variantXaml = [regex]::Replace($xamlFull, [string]$variant.Pattern, '')
-            Write-Host ("[selftest] variant " + [string]$variant.Name + " parse begin")
-            $variantWindow = [Windows.Markup.XamlReader]::Parse($variantXaml)
-            Write-Host ("[selftest] variant " + [string]$variant.Name + " parse ok")
-            foreach ($vn in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
-                $null = $variantWindow.FindName($vn)
-            }
-            Write-Host ("[selftest] variant " + [string]$variant.Name + " findnames-ok")
-            $null = $variantWindow.FindResource('NeonButton')
-            Write-Host ("[selftest] variant " + [string]$variant.Name + " findres-ok")
-        }
-        Write-Host '[selftest] original parse begin'
-        try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlFull) }
+        try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlMatch.Groups[1].Value) }
         catch { throw ('launcher xaml parse failed: ' + $_.Exception.Message) }
-        Write-Host '[selftest] original parse ok'
-        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList')) {
-            Write-Host ("[selftest] findname " + $uiName)
+        if (-not $parsedWindow) { throw 'launcher xaml parsed to nothing' }
+        foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
             if (-not $parsedWindow.FindName($uiName)) { throw "launcher xaml missing control: $uiName" }
         }
-        Write-Host '[selftest] findname MaxBtn'
-        if (-not $parsedWindow.FindName('MaxBtn')) { throw 'launcher xaml missing control: MaxBtn' }
-        Mark-Phase 'xaml-names'
-        Write-Host '[selftest] findres NeonButton'
         $parsedStyle = $parsedWindow.FindResource('NeonButton')
-        Mark-Phase 'xaml-findres'
         if (-not $parsedStyle) { throw 'launcher xaml missing NeonButton style' }
         foreach ($key in @('adv_display', 'adv_render', 'adv_system')) {
             if (@($script:SettingDefs | Where-Object { $_.Section -eq $key }).Count -lt 1) { throw "no advanced rows for section: $key" }
@@ -1972,12 +1933,10 @@ function Invoke-SelfTest {
         foreach ($def in @($script:SettingDefs | Where-Object { $_.Section -like 'adv_*' })) {
             if ($def.Choices.Count -lt 2) { throw "advanced row needs choices: $($def.Key)" }
         }
-        Mark-Phase 'xaml-advchecks'
         foreach ($labelKey in @('advanced_title', 'advanced_intro', 'advanced_filter', 'advanced_filter_clear', 'adv_cat_display', 'adv_cat_render', 'adv_cat_system', 'advanced_count_format', 'maximize')) {
             if (-not $en.ContainsKey($labelKey)) { throw "missing advanced ui key: $labelKey" }
         }
 
-        Mark-Phase 'bench-csv'
         Ensure-ZipTypes
         $benchCsv = Join-Path $tempBase 'bench.frames.csv'
         $csvLines = New-Object System.Collections.Generic.List[string]
@@ -2130,7 +2089,6 @@ function Invoke-SelfTest {
         if ((Find-LatestCrash $cleanLogs).Detected) { throw 'clean log treated as crash' }
         if (-not (Test-CrashExitCode 5) -or (Test-CrashExitCode 0) -or (Test-CrashExitCode 3221225786)) { throw 'crash exit code filter failed' }
 
-        Mark-Phase 'crash-detect'
         $beforeRecoveryText = [IO.File]::ReadAllText($settings)
         $cacheDir = Get-CacheDirectory $script:LocalAppData
         $cacheShaders = Join-Path $cacheDir 'shaders'
@@ -2175,7 +2133,6 @@ function Invoke-SelfTest {
         if ([IO.File]::ReadAllText((Join-Path $fakeRoot 'mods\BogdyMenu\other.ini')) -ne 'keep-me') { throw 'healthy rollback removed unrelated mod' }
         if (-not (Test-Path -LiteralPath (Join-Path $preRollback 'victory-amd.exe') -PathType Leaf)) { throw 'pre-rollback copy missing' }
 
-        Mark-Phase 'update-install'
         $updRoot = Join-Path $tempBase 'update-root'
         $updState = Join-Path $tempBase 'update-state'
         New-Item -ItemType Directory -Force -Path (Join-Path $updRoot 'scripts'), (Join-Path $updRoot 'launcher'), (Join-Path $updRoot 'mods\BogdyMenu\themes') | Out-Null
@@ -2299,7 +2256,6 @@ function Invoke-SelfTest {
         $emptyAuto = Get-AutoBackupState (Join-Path $tempBase 'no-auto-backups')
         if ([int]$emptyAuto.Count -ne 0 -or $null -ne $emptyAuto.LastTime) { throw 'empty auto backup state' }
 
-        Mark-Phase 'auto-backup'
         $autoData = Join-Path $tempBase 'auto-data'
         $autoCache = Join-Path $tempBase 'auto-cache'
         $autoBackupDir = Join-Path $tempBase 'auto-backups'
@@ -2333,7 +2289,6 @@ function Invoke-SelfTest {
         if (Test-Path -LiteralPath $autoList[6].Path) { throw 'old auto backup 6 kept' }
         if (-not (Test-Path -LiteralPath $autoList[0].Path -PathType Leaf)) { throw 'newest auto backup removed' }
 
-        Mark-Phase 'done'
         Write-Host 'cyberpunk-rdna2 launcher self-test OK'
     } finally {
         Remove-Item -LiteralPath $tempBase -Recurse -Force -ErrorAction SilentlyContinue
@@ -2752,6 +2707,7 @@ $xaml = @'
               <Button x:Name="LangEnBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,4,0"/>
               <Button x:Name="LangFaBtn" Style="{StaticResource MiniButton}" Width="38" Margin="0,0,10,0"/>
               <Button x:Name="MinBtn" Style="{StaticResource MiniButton}" Margin="0,0,4,0"/>
+              <Button x:Name="MaxBtn" Style="{StaticResource MiniButton}" Margin="0,0,4,0"/>
               <Button x:Name="CloseBtn" Style="{StaticResource MiniButton}" BorderBrush="#CCFF5C7A" Margin="0,0,0,0"/>
             </StackPanel>
           </Grid>

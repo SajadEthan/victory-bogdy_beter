@@ -4909,7 +4909,8 @@ function Make-Ring([double]$Size, [string]$Hex, [double]$Dash, [double]$Thicknes
 
 function Make-PolyShape([string]$Points, [string]$Hex, [double]$Thickness, [double]$Angle) {
     $poly = New-Object System.Windows.Shapes.Polygon
-    $poly.Points = [System.Windows.Media.PointCollection]::new($Points)
+    $pointConverter = New-Object System.Windows.Media.PointConverter
+    $poly.Points = $pointConverter.ConvertFromString($Points)
     $poly.Stroke = New-HexBrush $Hex
     $poly.StrokeThickness = $Thickness
     $poly.Fill = [System.Windows.Media.Brushes]::Transparent

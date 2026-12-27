@@ -1308,18 +1308,31 @@ function Restore-HealthySnapshot([string]$LauncherRoot, [string]$StateDir) {
     return $backupDir
 }
 
+function Get-PathSha256Hex([string]$Path) {
+    # .NET hashing instead of the Get-FileHash cmdlet: the cmdlet can block
+    # indefinitely on antivirus scanning of a freshly written archive, which
+    # hung the launcher's update checks on some machines.
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        try { return ([BitConverter]::ToString($sha.ComputeHash($stream))).Replace('-', '').ToLowerInvariant() }
+        finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+}
+
 function Get-PathFileHashes([string]$Path) {
     $map = @{}
     if (-not (Test-Path -LiteralPath $Path)) { return $map }
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
-        $map[''] = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+        $map[''] = Get-PathSha256Hex $Path
         return $map
     }
     $root = (Resolve-Path -LiteralPath $Path).Path.TrimEnd('\')
     $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -ErrorAction SilentlyContinue)
     foreach ($f in $files) {
         $rel = $f.FullName.Substring($root.Length).TrimStart('\').Replace('\', '/').ToLowerInvariant()
-        $map[$rel] = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $map[$rel] = Get-PathSha256Hex $f.FullName
     }
     return $map
 }
@@ -1519,8 +1532,7 @@ function Compare-ReleaseTags([string]$CurrentTag, [string]$LatestTag) {
 }
 
 function Get-FileSha256([string]$Path) {
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return '' }
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    return Get-PathSha256Hex $Path
 }
 
 function Get-ReleaseFileEntry($Asset) {
@@ -4669,7 +4681,7 @@ function Start-ReleaseFileDownload([string]$Kind) {
                 $ProgressPreference = 'SilentlyContinue'
                 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
                 Invoke-WebRequest -Uri $DownloadUrl -OutFile $Target -UseBasicParsing -Headers @{ 'User-Agent' = 'cyberpunk-rdna2-launcher' }
-                $actual = (Get-FileHash -LiteralPath $Target -Algorithm SHA256).Hash.ToLowerInvariant()
+                $actual = Get-PathSha256Hex $Target
                 $expected = $ExpectedSha
                 if (-not $expected -and $Sums) {
                     try {

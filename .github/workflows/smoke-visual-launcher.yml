@@ -1,0 +1,55 @@
+name: smoke visual launcher (temp)
+
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/smoke-visual-launcher.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the redesigned launcher from the zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $zip = Join-Path $root 'cyberpunk-rdna2-launcher-VISUAL-REDESIGN.zip'
+          $work = Join-Path $env:RUNNER_TEMP 'visual-smoke'
+          if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+          New-Item -ItemType Directory -Force $work | Out-Null
+          Expand-Archive -LiteralPath $zip -DestinationPath $work -Force
+          $launcherDir = Join-Path $work 'cyberpunk-rdna2-launcher'
+          $exe = Join-Path $launcherDir 'cyberpunk-rdna2-launcher.exe'
+          if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Launcher exe missing in zip.' }
+          $xaml = Join-Path $launcherDir 'cyberpunk-rdna2-launcher.xaml'
+          $text = [IO.File]::ReadAllText($xaml)
+          Write-Host ("SCALE_SETTERS=" + ([regex]::Matches($text, 'TargetName="scale" Property="Scale')).Count)
+          $lad = Join-Path $work 'lad'
+          New-Item -ItemType Directory -Force $lad | Out-Null
+          $env:LOCALAPPDATA = $lad
+          $out = Join-Path $work 'out.txt'
+          $err = Join-Path $work 'err.txt'
+          $p = Start-Process -FilePath $exe -ArgumentList ('--root "' + $launcherDir + '"') -WorkingDirectory $launcherDir -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+          Start-Sleep -Seconds 12
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+          $log = Join-Path $lad 'VIctoryBogdy\cyberpunk-rdna2-launcher\launcher.log'
+          $logText = ''
+          if (Test-Path -LiteralPath $log) { $logText = [IO.File]::ReadAllText($log) }
+          Write-Host ("ALIVE_AFTER_12S=" + $alive)
+          Write-Host '--- launcher.log ---'
+          Write-Host $logText
+          if (Test-Path -LiteralPath $err) { Write-Host '--- stderr ---'; Get-Content -LiteralPath $err -Tail 40 }
+          if (Test-Path -LiteralPath $out) { Write-Host '--- stdout ---'; Get-Content -LiteralPath $out -Tail 20 }
+          if (-not $alive) { throw 'Launcher exited early.' }
+          if ($logText -match 'Launcher XAML parse error|FATAL|ERROR loaded') { throw 'Launcher logged a startup/XAML error.' }
+          if ($logText -notmatch 'startup: window-ready') { throw 'Launcher never reached window-ready.' }

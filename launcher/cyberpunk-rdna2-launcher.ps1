@@ -4893,7 +4893,12 @@ function Make-Ring([double]$Size, [string]$Hex, [double]$Dash, [double]$Thicknes
     $ring.Height = $Size
     $ring.Stroke = New-HexBrush $Hex
     $ring.StrokeThickness = $Thickness
-    if ($Dash -gt 0) { $ring.StrokeDashArray = @([double]$Dash, [double]($Dash * 0.6)) }
+    if ($Dash -gt 0) {
+        $dashes = New-Object System.Windows.Media.DoubleCollection
+        $dashes.Add([double]$Dash) | Out-Null
+        $dashes.Add([double]($Dash * 0.6)) | Out-Null
+        $ring.StrokeDashArray = $dashes
+    }
     $rot = New-Object System.Windows.Media.RotateTransform
     $rot.Angle = $Angle
     $ring.RenderTransform = $rot

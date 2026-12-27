@@ -42,16 +42,17 @@ jobs:
           }
           if ($removed -ne 2) { throw "Expected 2 transform setters to remove, found $removed." }
           [IO.File]::WriteAllLines($xamlPath, $kept.ToArray(), [Text.UTF8Encoding]::new($false))
-          $check = @'
-Add-Type -AssemblyName PresentationFramework
-Add-Type -AssemblyName PresentationCore
-Add-Type -AssemblyName WindowsBase
-$w = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText($env:LAUNCHER_XAML))
-if ($null -eq $w) { throw 'XAML parsed to nothing.' }
-Write-Output 'PARSE_OK'
-'@
+          $checkFile = Join-Path $work 'parse-check.ps1'
+          @(
+            'Add-Type -AssemblyName PresentationFramework',
+            'Add-Type -AssemblyName PresentationCore',
+            'Add-Type -AssemblyName WindowsBase',
+            '$w = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText($env:LAUNCHER_XAML))',
+            'if ($null -eq $w) { throw "XAML parsed to nothing." }',
+            'Write-Output "PARSE_OK"'
+          ) | Set-Content -LiteralPath $checkFile -Encoding ascii
           $env:LAUNCHER_XAML = $xamlPath
-          $parseOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -Command $check 2>&1
+          $parseOut = & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File $checkFile 2>&1
           $parseText = ($parseOut | Out-String).Trim()
           Write-Host $parseText
           if ($parseText -notmatch 'PARSE_OK') { throw ('Launcher XAML still does not parse: ' + $parseText) }

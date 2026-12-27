@@ -1,8 +1,19 @@
-# cyberpunk-rdna2 — Core 11: لانچر کامل تنظیمات، لانچر مستقل و دانلود فایل‌های انتشار (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
+# cyberpunk-rdna2 — Core 12: سایه‌های اولترا، RT قابل‌مشاهده، حافظهٔ کمتر و کاهش ghosting فریم‌جنریشن (بر پایهٔ VIctory Bogdy 3.1.1 Deluxe)
 
-این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، اصلاحات/بهینه‌سازی FSR 4.1.2 و Frame Generation، تم و برند cyberpunk-rdna2، لانچر دسکتاپ ویندوزی با تم کامل و پیش‌فرض منوی F10، مرکز بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای خودکار ۳ بار بنچمارک، نصب خودکار به‌روزرسانی با بازگشت پیش از به‌روزرسانی، بکاپ خودکار زمان‌بندی‌شده با نگهداری ۵ بکاپ آخر، پروفایل کیفیت تصویری RDNA 2 و در Core 11 پوشش کامل تنظیمات گرافیکی/کیفیت در لانچر، دانلود فایل‌های انتشار از داخل لانچر و لانچر مستقل را ارائه می‌دهد.
+این بیلد هستهٔ پایدار RDNA 2، اصلاحات شیشه/درختان، سه پریست Ray Tracing برای **RX 6800 XT**، اصلاحات/بهینه‌سازی FSR 4.1.2 و Frame Generation، تم و برند cyberpunk-rdna2، لانچر دسکتاپ ویندوزی با تم کامل و پیش‌فرض منوی F10، مرکز بنچمارک/بازیابی/به‌روزرسانی، برچسب صحنه و اجرای خودکار ۳ بار بنچمارک، نصب خودکار به‌روزرسانی با بازگشت پیش از به‌روزرسانی، بکاپ خودکار زمان‌بندی‌شده با نگهداری ۵ بکاپ آخر، پروفایل کیفیت تصویری RDNA 2 (ارتقایافته در Core 12)، پوشش کامل تنظیمات گرافیکی/کیفیت در لانچر، دانلود فایل‌های انتشار از داخل لانچر و لانچر مستقل را ارائه می‌دهد.
 
-## تغییرات این بیلد (Core 11)
+## تغییرات این بیلد (Core 12)
+
+- **سایه‌های دقیق‌تر و واضح‌تر:** سایه‌های raster به اولترا رسیدند — `directional_shadow_quality`، `local_shadow_quality`، `shadow_soft_shadows`، `shadow_grass_shadows`، `directional_screen_space_shadow_quality`، `world_height_shadow_quality` و `alpha_transmission` = ultra (3) — همراه `shadow_alpha_shadow_quality = ultra` و روشن‌بودن `shadow_alpha_tinted_shadows / shadow_long_shadows / shadow_particle_shadows`. سیلوئت برگ، حصار و سایه‌های تماس دقیق‌تر می‌شوند.
+- **نورپردازی، چهره و تکسچر کاراکتر:** `lighting_quality = ultra`، `subsurface_scatter_quality = ultra`، `reflection_quality = high` (فقط در شروع/اعمال تنظیمات ست می‌شود)، `particle_quality = high`، `decal_quality = ultra`، `tessellation = high`، `fur_display_quality`/`deepsurface_quality`/`hair_simulation_quality` = high؛ سقف تکسچر افراد/پراپ‌ها/اسلحه/خودرو = ultra با `vehicle_hd_count = 4` و `vehicle_lod_bias = 0.5`.
+- **بافت‌های دوردست و استریم:** `tex_lod_scale_global = 1.5`، `tex_lod_scale_buildings = 2`، `tex_lod_scale_lod = 2`، `tex_lod_scale_hd = 1.5`، `tex_lod_scale_objects = 1.5`، `texture_streaming_quality = ultra`، `max_tex_upgrades_per_frame = 20`، `imposter_quality = ultra`، `tree_quality = ultra`، `pom_quality = ultra`.
+- **کاهش ghosting فریم‌جنریشن در حال حرکت (رانندگی):** پروفایل RDNA 2 حالا `motion_blur = off` و `vrs_enabled = off` (سایه‌زنی با نرخ کامل) را می‌نویسد و `async_compute_enabled`/`transfer_queues_enabled` را روشن می‌کند؛ `BOGDY_FSR_HUDLESS`، `BOGDY_UPSCALER_PAUSE_RESET`، `BOGDY_FG_POOL_TRIM` و کپی‌های MV دقیق از Core 4 همچنان پیش‌فرض روشن‌اند. محدودیت: خود درون‌یابی FSR 3.1 داخل DLL رانتایم AMD است؛ گزارش upstream issue #250 (کشیدگی ماشین در رانندگی سریع) کم می‌شود ولی از داخل این لایه کاملاً حذف نمی‌شود. اگر لازم بود `frame_generation = off` را A/B کن.
+- **مصرف کمتر VRAM:** وقتی `vram_target` نوشته نشده باشد، پروفایل کیفیت هدف ۸۵٪ (به‌جای ۸۸٪) را از مدیر حافظهٔ کارت می‌خواهد و پریست‌های RT هدف‌های ۷۵٪/۸۰٪/۸۵٪ و استخر موقعیت مثلث‌های ۲۵۶/۳۸۴/۵۱۲ MiB دارند (ps5 از ۵۱۲ به ۳۸۴ و ps5-pro از ۱۰۲۴ به ۵۱۲ کم شد). سایه‌های RT قابل‌مشاهده شدند: `rt_directional_shadows` در هر سه پریست روشن، `rt_local_shadows` در ps5/ps5-pro روشن، و `rt_dynamic_shadows`/`rt_lod_light_shadows` روی هر سه روشن.
+- **باریِر ساخت BVH:** `BOGDY_RT_BUILD_STAGE_BARRIER` وقتی پریست RX 6800 XT فعال است پیش‌فرض روشن است (`=0` خاموش می‌کند).
+- **لانچر Core 12:** نسخه/برچسب Core 12 (اسمبلی 12.0.0.0، برند CORE 12) و ردیف‌های تنظیمات جدید پروفایل (نورپردازی، GI، بازتاب، ذرات، تسلیشن، خز، سطوح عمیق، مو، تکسچر اسلحه/خودرو، فاصلهٔ بافت‌ها، VRS، async compute، صف‌های انتقال) با ترجمهٔ کامل فارسی/انگلیسی؛ همهٔ اصلاحات راه‌اندازی و امکانات Core 11 حفظ شده‌اند.
+- **انتشار کامل:** بستهٔ نصب Core 12 همراه `release-info.json`، آرشیو کامل سورس موتور پچ‌شده (`cyberpunk-rdna2-source-v3.1.1-core12.zip`)، لانچر مستقل (`cyberpunk-rdna2-launcher-standalone-core12.zip`)، `SHA256SUMS.txt` (شامل هر سه ZIP و `victory-amd.exe`) و مستندات کامل در GitHub Releases و مخزن پروژه منتشر می‌شود. راهنمای تب‌ها در [BENCHMARK-RECOVERY-UPDATES.md](BENCHMARK-RECOVERY-UPDATES.md) و [LAUNCHER.md](LAUNCHER.md) است.
+
+## تغییرات Core 11 (پوشش تنظیمات لانچر، لانچر مستقل و دانلود فایل‌ها — حفظ‌شده)
 
 - **پوشش کامل تنظیمات در لانچر:** ردیف `rdna2_quality` (`default`/`auto`/`on`/`off`) و همهٔ ردیف‌های پروفایل Core 10 (سایه‌ها شامل کیفیت سایهٔ شفاف/برگی، چهره‌ها و پراکندگی زیرسطحی، آب/SSR/ابعاد بازتاب، فاصلهٔ بافت ساختمان و مدل‌های دوردست، استریم بافت، ایمپوستر/درخت/پارالاکس) به‌همراه `fsr_fg_generated`، `fg_own_multi` و `antilag2` اضافه شدند. تنظیمات ویدیویی/گرافیکی رایج هم در دسترس‌اند: `texture_preset`، `resolution`، `display_mode`، `hdr`، `vsync`، `frame_rate`، `fps_mode`، `exposure`، `vram_target`، `mip_bias`، `mip_bias_static`، `first_person`. ستون‌های آپ‌اسکیل و کیفیت اسکرول‌پذیرند و برچسب/توضیح همهٔ ردیف‌ها فارسی و انگلیسی است.
 - **دانلود فایل‌های انتشار در تب Updates:** پس از **Check GitHub Releases** فهرست فایل‌های انتشار (بستهٔ کامل، آرشیو سورس، لانچر مستقل و `SHA256SUMS.txt`) نمایش داده می‌شود و هر کدام دکمهٔ دانلود جداگانه با بررسی SHA-256 دارد. فایل‌ها در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\updates\` ذخیره می‌شوند و وضعیت نصب بسته از بقیهٔ دانلودها جداست.
@@ -77,13 +88,13 @@
 
 ### روش ۱: نصب در پوشهٔ جدید (پیشنهادی)
 
-1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip` را در یک پوشهٔ جدید استخراج کن.
+1. فایل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core12.zip` را در یک پوشهٔ جدید استخراج کن.
 2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ از داخل لانچر می‌توانی پوشهٔ بازی را تشخیص بدهی، پریست/تنظیمات را ذخیره کنی، کش شیدر را آماده کنی، بازی را اجرا کنی، در تب **Benchmark** با برچسب صحنه و حالت یک یا ۳ اجرای خودکار بنچمارک بگیری و پریست پیشنهادی را اعمال کنی، در تب **Recovery** بکاپ کامل/نسخهٔ سالم بگیر یا کرش را بررسی کنی و در تب **Updates** به‌روزرسانی را از GitHub Releases بررسی/دانلود (بسته، سورس، لانچر مستقل و SHA256SUMS) و با **Install update** نصب کنی. اجرای مستقیم با `RUN-CYBERPUNK-RDNA2.cmd`، `PLAY.cmd` یا `PLAY-RT-*.cmd` هم مثل قبل کار می‌کند.
 3. بازی و سیوها از مسیرهای قبلی `%LOCALAPPDATA%\VIctoryBogdy\data\7952987A\` خوانده می‌شوند و کش قبلی دست‌نخورده می‌ماند. اگر مسیر بازی را قبلاً در launcher ثبت کرده‌ای، همان استفاده می‌شود.
 
 ### روش ۲: به‌روزرسانی در همان پوشهٔ نصب
 
-برای به‌روزرسانی Core 10 به Core 11، بستهٔ جدید را در همان پوشه استخراج کن (یا فایل‌های زیر را جایگزین کن):
+برای به‌روزرسانی Core 11 به Core 12، بستهٔ جدید را در همان پوشه استخراج کن (یا فایل‌های زیر را جایگزین کن):
 
 - `victory-amd.exe`
 - `build-info.json`
@@ -93,12 +104,12 @@
 - `mods\BogdyMenu\themes\cyberpunk-rdna2.ini` و پوشهٔ `mods\BogdyMenu\themes\cyberpunk-rdna2\`
 - مستندات جدید از جمله `QUALITY-RDNA2.md` و `BENCHMARK-RECOVERY-UPDATES.md`
 
-قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار (یا از دکمهٔ **Save healthy snapshot** در تب Recovery لانچر Core 11 استفاده کن). پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند. نتیجه‌های بنچمارک و خلاصه‌های چند اجرا در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` دست‌نخورده می‌مانند.
+قبل از جایگزینی از موارد بالا نسخهٔ قبلی را کنار بگذار (یا از دکمهٔ **Save healthy snapshot** در تب Recovery لانچر Core 11/12 استفاده کن). پوشه‌های `mods` (جز تم جدید؛ `settings.ini` و تم انتخاب‌شدهٔ قبلی دست‌نخورده می‌مانند)، `fsr`، `xess`، `D3D12`، `scripts`، `licenses`، سیوها و کش شیدر نیازی به تغییر ندارند. نتیجه‌های بنچمارک و خلاصه‌های چند اجرا در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\benchmarks\` دست‌نخورده می‌مانند.
 
-### روش ۳: لانچر مستقل (Core 11 — فقط لانچر، بقیه از داخل لانچر)
+### روش ۳: لانچر مستقل (Core 12 — فقط لانچر، بقیه از داخل لانچر)
 
-1. از صفحهٔ انتشارهای GitHub فایل `cyberpunk-rdna2-launcher-standalone-core11.zip` را از انتشار `cyberpunk-rdna2-launcher-standalone` (یا از دارایی‌های انتشار Core 11) دانلود و در هر پوشه‌ای استخراج کن.
-2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ در تب **Updates** دکمهٔ **Check GitHub Releases** را بزن، بستهٔ کامل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip` (و در صورت نیاز سورس/لانچر/`SHA256SUMS.txt`) را دانلود کن و پس از تأیید SHA-256 دکمهٔ **Install update** را بزن تا فایل‌های نسخه کنار لانچر نصب شوند. برای بازی به فایل‌های کامل بسته (از جمله `scripts`، `mods`، `victory-amd.exe` و DLLها) نیاز است؛ لانچر مستقل فقط برای شروع، تنظیم `settings.ini`، بررسی/دانلود فایل‌ها و نصب بسته روی همان پوشه است.
+1. از صفحهٔ انتشارهای GitHub فایل `cyberpunk-rdna2-launcher-standalone-core12.zip` را از انتشار `cyberpunk-rdna2-launcher-standalone` (یا از دارایی‌های انتشار Core 12) دانلود و در هر پوشه‌ای استخراج کن.
+2. `cyberpunk-rdna2-launcher.exe` (یا `CYBERPUNK-RDNA2-LAUNCHER.cmd`) را اجرا کن؛ در تب **Updates** دکمهٔ **Check GitHub Releases** را بزن، بستهٔ کامل `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core12.zip` (و در صورت نیاز سورس/لانچر/`SHA256SUMS.txt`) را دانلود کن و پس از تأیید SHA-256 دکمهٔ **Install update** را بزن تا فایل‌های نسخه کنار لانچر نصب شوند. برای بازی به فایل‌های کامل بسته (از جمله `scripts`، `mods`، `victory-amd.exe` و DLLها) نیاز است؛ لانچر مستقل فقط برای شروع، تنظیم `settings.ini`، بررسی/دانلود فایل‌ها و نصب بسته روی همان پوشه است.
 
 > اولین اجرا ممکن است چند شیدر را دوباره آماده کند؛ این کار کش قبلی را پاک نمی‌کند و فقط ورودی‌های جدید را کنار آن می‌سازد. برای برگشت به فایل `ROLLBACK.md` داخل بسته مراجعه کن.
 
@@ -120,7 +131,9 @@
 | `BOGDY_RT_SERIAL_BUILDS` | روشن در پریست‌ها | ساخت BVH به‌صورت سری برای پایداری RX 6800 XT؛ `0` خاموش. |
 | `BOGDY_TITLE_DENOISERS` | پریست RT | `histories` در series-s، `on` در ps5/ps5-pro، `0` خاموشی کامل، `reflections` فقط فیلترها. |
 | `BOGDY_SPLASH` | `on` | نمایش صفحهٔ شروع cyberpunk-rdna2؛ `0` آن را خاموش می‌کند (`start_picture = off` هم کار می‌کند). |
-| `rdna2_quality` (سوییچ `BOGDY_RDNA2_QUALITY` / `VICTORY_FORCE_RDNA2_QUALITY`) | `auto` | پروفایل کیفیت RDNA 2 (چهره/آب/سایه/ساختمان) روی RX 6000 با ۱۲ GiB+؛ `off` خاموش، `on` اجباری روی AMD. |
+| `rdna2_quality` (سوییچ `BOGDY_RDNA2_QUALITY` / `VICTORY_FORCE_RDNA2_QUALITY`) | `auto` | پروفایل کیفیت RDNA 2 (سایه‌های اولترا، نورپردازی/چهره/تکسچر، استریم، motion blur/VRS خاموش، هدف حافظهٔ ۸۵٪) روی RX 6000 با ۱۲ GiB+؛ `off` خاموش، `on` اجباری روی AMD. |
+| `BOGDY_RT_BUILD_STAGE_BARRIER` | روشن با پریست RX 6800 XT | باریِر بهبودیافتهٔ پس از ساخت BVH؛ `0`/`off` خاموش. |
+| `motion_blur` / `vrs_enabled` | `off` در پروفایل | خاموش‌کردن موشن بلر و VRS برای کاهش ghosting در رانندگی؛ مقدار `on` در `settings.ini` بر پروفایل اولویت دارد. |
 | `BOGDY_PERF_OVERLAY` | خاموش | F9؛ `1`/`full` پنل کامل، `mini` پنل کوچک. |
 
 ## نکته‌ها

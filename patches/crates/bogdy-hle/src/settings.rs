@@ -839,8 +839,11 @@ unsafe fn apply_rdna2_quality(
     rdna2: bool,
     memory: u64,
     fps: Option<&bogdy_game::settings::FpsPreset>,
+    rt_preset: Option<f64>,
 ) -> Vec<String> {
-    use bogdy_game::settings::{RDNA2_QUALITY_SETS, rdna2_quality_enabled, rdna2_quality_mode, rdna2_quality_value};
+    use bogdy_game::settings::{
+        RDNA2_QUALITY_SETS, rdna2_quality_enabled, rdna2_quality_mode, rdna2_quality_value, rt_profile_owns,
+    };
     let mut raised = Vec::new();
     let written = opts
         .iter()
@@ -850,6 +853,9 @@ unsafe fn apply_rdna2_quality(
         return raised;
     }
     for &(key, _) in RDNA2_QUALITY_SETS {
+        if rt_preset.is_some_and(|p| rt_profile_owns(p, key)) {
+            continue;
+        }
         let Some(o) = opts.iter_mut().find(|o| o.def.key == key) else { continue };
         if o.written().is_some() {
             continue;
@@ -864,6 +870,23 @@ unsafe fn apply_rdna2_quality(
         }
     }
     raised
+}
+
+/// cyberpunk-rdna2: the card-memory target in percent this apply should ask
+/// for: the active RX 6800 XT ray-tracing preset's `vram_target`, else the
+/// RDNA 2 quality profile's 85% while it is enabled, never above a lower
+/// target the start script suggested. `fixed`: the player fixed the row
+/// (settings.ini or `VICTORY_FORCE_VRAM_TARGET`), so nothing is asked.
+fn rdna2_vram_target(rt_preset: Option<f64>, quality: bool, suggested: Option<f64>, fixed: bool) -> Option<u64> {
+    if fixed {
+        return None;
+    }
+    let rt = rt_preset
+        .and_then(bogdy_game::settings::rdna2_rt_profile)
+        .and_then(|p| p.sets.iter().find(|(k, _)| *k == "vram_target"))
+        .map(|(_, v)| v.round() as u64);
+    let target = rt.or(quality.then_some(bogdy_game::settings::RDNA2_VRAM_TARGET_PCT))?;
+    Some(suggested.map_or(target, |v| (v.round().max(0.0) as u64).min(target)))
 }
 
 /// V2.6, AMD only: the night switch ([`bogdy_game::settings::AMD_NIGHT_VAR`])
@@ -1918,7 +1941,27 @@ pub unsafe fn applying(block: *mut u8) {
     let rdna2 = card.as_ref().is_some_and(|c| bogdy_game::settings::is_rdna2_radeon(&c.name));
     let memory = card.as_ref().map_or(0, |c| c.memory);
     // SAFETY: as above.
-    let quality = unsafe { apply_rdna2_quality(block, &mut s.opts, amd, rdna2, memory, fps) };
+    let quality = unsafe { apply_rdna2_quality(block, &mut s.opts, amd, rdna2, memory, fps, rt_preset) };
+    let quality_on = bogdy_game::settings::rdna2_quality_enabled(
+        bogdy_game::settings::rdna2_quality_mode(
+            s.opts
+                .iter()
+                .find(|o| o.def.target == Target::Switch(Switch::Rdna2Quality))
+                .and_then(Opt::written),
+        ),
+        amd,
+        rdna2,
+        memory,
+    );
+    let vram_row = s.opts.iter().find(|o| o.def.target == Target::VramTarget);
+    if let Some(target) = rdna2_vram_target(
+        rt_preset,
+        quality_on,
+        vram_row.and_then(|o| o.suggested.as_ref()).map(|s| s.1),
+        vram_row.is_some_and(|o| o.env.is_some() || o.wanted.is_some()),
+    ) {
+        bogdy_gpu::cardmem::ask_vram_target(Some(target));
+    }
     if first && amd && rdna2 && !quality.is_empty() {
         let fields = quality.join(" ");
         tracing::info!(fields = %fields, "rdna2_quality: RDNA 2 visual quality fields raised (rdna2_quality row)");
@@ -3358,25 +3401,43 @@ mod rdna2_quality_tests {
         let mut opts = opts_from("");
         let mut block = vec![0u8; BLOCK_SIZE];
         // SAFETY: the test's block.
-        let raised = unsafe { apply_rdna2_quality(block.as_mut_ptr(), &mut opts, true, true, 16 << 30, None) };
+        let raised = unsafe { apply_rdna2_quality(block.as_mut_ptr(), &mut opts, true, true, 16 << 30, None, None) };
         assert!(raised.iter().any(|r| r.starts_with("shadow_alpha_shadow_quality=low->ultra")), "{raised:?}");
         assert!(raised.iter().any(|r| r.starts_with("ped_max_texture_quality=low->ultra")), "{raised:?}");
+        assert!(raised.iter().any(|r| r.starts_with("lighting_quality=low->ultra")), "{raised:?}");
+        assert!(raised.iter().any(|r| r.starts_with("subsurface_scatter_quality=low->ultra")), "{raised:?}");
         assert!(raised.iter().any(|r| r.starts_with("water_reflection_ssr=off->on")), "{raised:?}");
-        assert_eq!(block_field(&opts, &block, "directional_shadow_quality"), 2.0);
+        assert_eq!(block_field(&opts, &block, "directional_shadow_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "local_shadow_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "shadow_soft_shadows"), 3.0);
         assert_eq!(block_field(&opts, &block, "shadow_alpha_shadow_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "lighting_quality"), 3.0);
         assert_eq!(block_field(&opts, &block, "ped_max_texture_quality"), 3.0);
-        assert_eq!(block_field(&opts, &block, "water_reflection_res_x"), 1024.0);
-        assert_eq!(block_field(&opts, &block, "tex_lod_scale_buildings"), 1.5);
+        assert_eq!(block_field(&opts, &block, "ped_prop_max_texture_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "subsurface_scatter_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "tex_lod_scale_buildings"), 2.0);
+        assert_eq!(block_field(&opts, &block, "texture_streaming_quality"), 3.0);
         assert_eq!(block_field(&opts, &block, "imposter_quality"), 3.0);
+        assert_eq!(block_field(&opts, &block, "motion_blur"), 0.0);
+        assert_eq!(block_field(&opts, &block, "vrs_enabled"), 0.0);
         // The log names the row that raised it.
         let row = opts.iter().find(|o| o.def.key == "shadow_alpha_shadow_quality").unwrap();
         assert_eq!(row.text(None), "RDNA 2 quality (ultra)");
+
+        // A ray-tracing preset owns its rows (shadows/RT/Vram), so the quality profile leaves them.
+        let mut rt_opts = opts_from("");
+        let mut rt_block = vec![0u8; BLOCK_SIZE];
+        // SAFETY: the test's block.
+        let rt_raised = unsafe { apply_rdna2_quality(rt_block.as_mut_ptr(), &mut rt_opts, true, true, 16 << 30, None, Some(4.0)) };
+        assert!(!rt_raised.iter().any(|r| r.starts_with("directional_shadow_quality")), "{rt_raised:?}");
+        assert!(!rt_raised.iter().any(|r| r.starts_with("vram_target")), "{rt_raised:?}");
+        assert!(rt_raised.iter().any(|r| r.starts_with("ped_max_texture_quality")), "{rt_raised:?}");
 
         // A row the file writes keeps its value.
         let mut written = opts_from("[picture]\nrdna2_quality = auto\n[untested]\nped_max_texture_quality = high\n");
         let mut block = vec![0u8; BLOCK_SIZE];
         // SAFETY: as above.
-        let raised = unsafe { apply_rdna2_quality(block.as_mut_ptr(), &mut written, true, true, 16 << 30, None) };
+        let raised = unsafe { apply_rdna2_quality(block.as_mut_ptr(), &mut written, true, true, 16 << 30, None, None) };
         assert_eq!(block_field(&written, &block, "ped_max_texture_quality"), 0.0);
         assert!(!raised.iter().any(|r| r.starts_with("ped_max_texture_quality")), "{raised:?}");
 
@@ -3390,14 +3451,14 @@ mod rdna2_quality_tests {
             let mut o = opts_from(text);
             let mut b = vec![0u8; BLOCK_SIZE];
             // SAFETY: the test's block.
-            let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, amd, rdna2, memory, None) };
+            let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, amd, rdna2, memory, None, None) };
             assert!(raised.is_empty() && b.iter().all(|&x| x == 0), "{text:?} {amd} {rdna2}");
         }
         // On forces it for an AMD card without the name or memory.
         let mut o = opts_from("[picture]\nrdna2_quality = on\n");
         let mut b = vec![0u8; BLOCK_SIZE];
         // SAFETY: as above.
-        let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, true, false, 0, None) };
+        let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, true, false, 0, None, None) };
         assert!(!raised.is_empty());
 
         // FPS mode keeps its own rows.
@@ -3405,7 +3466,7 @@ mod rdna2_quality_tests {
         let mut b = vec![0u8; BLOCK_SIZE];
         let fps = bogdy_game::settings::FPS_MODES.first();
         // SAFETY: as above.
-        let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, true, true, 16 << 30, fps) };
+        let raised = unsafe { apply_rdna2_quality(b.as_mut_ptr(), &mut o, true, true, 16 << 30, fps, None) };
         assert!(!raised.iter().any(|r| r.starts_with("local_shadow_quality")), "{raised:?}");
         assert!(!raised.iter().any(|r| r.starts_with("reflection_quality")), "{raised:?}");
         assert!(raised.iter().any(|r| r.starts_with("shadow_alpha_shadow_quality")), "{raised:?}");
@@ -3414,6 +3475,19 @@ mod rdna2_quality_tests {
             let o = o_def(key);
             assert!(o.target.in_block(), "{key}");
         }
+    }
+
+    #[test]
+    fn should_lower_the_card_memory_target_for_the_profile_and_preset() {
+        assert_eq!(rdna2_vram_target(None, true, Some(88.0), false), Some(85));
+        assert_eq!(rdna2_vram_target(None, true, Some(70.0), false), Some(70));
+        assert_eq!(rdna2_vram_target(None, true, None, false), Some(85));
+        assert_eq!(rdna2_vram_target(Some(4.0), true, Some(88.0), false), Some(80));
+        assert_eq!(rdna2_vram_target(Some(5.0), true, Some(88.0), false), Some(85));
+        assert_eq!(rdna2_vram_target(Some(3.0), true, Some(88.0), false), Some(75));
+        assert_eq!(rdna2_vram_target(Some(2.0), false, Some(88.0), false), None);
+        assert_eq!(rdna2_vram_target(None, false, Some(88.0), false), None);
+        assert_eq!(rdna2_vram_target(Some(4.0), true, Some(88.0), true), None);
     }
 
     fn o_def(key: &str) -> &'static Setting {

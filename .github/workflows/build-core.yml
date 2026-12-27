@@ -178,7 +178,7 @@ jobs:
           $sourceZip = Join-Path dist $meta.source_zip
           $launcherZip = Join-Path dist $meta.launcher_zip
           $notes = 'docs\RELEASE-NOTES.md'
-          $title = 'cyberpunk-rdna2 Core 11 - Launcher Settings, Standalone Launcher and File Downloads (3.1.1)'
+          $title = 'cyberpunk-rdna2 Core 12 - Ultra Shadows, Visible RT, Lower Memory and FG Ghosting Fixes (3.1.1)'
           $exists = $false
           gh release view $tag --json tagName 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) { $exists = $true }
@@ -189,9 +189,9 @@ jobs:
             gh release create $tag $zip $sourceZip $launcherZip dist\SHA256SUMS.txt --title $title --notes-file $notes --prerelease
           }
           $launcherTag = 'cyberpunk-rdna2-launcher-standalone'
-          $launcherTitle = 'cyberpunk-rdna2 Launcher Standalone (Core 11)'
+          $launcherTitle = 'cyberpunk-rdna2 Launcher Standalone (Core 12)'
           $launcherNotes = (@(
-            'cyberpunk-rdna2 launcher standalone (Core 11) for Windows x64.',
+            'cyberpunk-rdna2 launcher standalone (Core 12) for Windows x64.',
             '',
             'This release contains only the bare launcher ZIP: extract it anywhere and run cyberpunk-rdna2-launcher.exe (or CYBERPUNK-RDNA2-LAUNCHER.cmd). Use the Updates tab in the launcher to check GitHub Releases and download the full package ZIP, source archive, standalone launcher ZIP and SHA256SUMS.txt with SHA-256 verification. Install update can also bootstrap a bare launcher folder from the latest package.'
           ) -join "`n")

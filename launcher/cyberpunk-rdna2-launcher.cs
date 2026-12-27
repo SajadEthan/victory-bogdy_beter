@@ -10,8 +10,8 @@ using System.Text;
 [assembly: AssemblyProduct("cyberpunk-rdna2")]
 [assembly: AssemblyCompany("cyberpunk-rdna2")]
 [assembly: AssemblyCopyright("cyberpunk-rdna2 package; engine and third-party licenses unchanged")]
-[assembly: AssemblyVersion("11.0.0.0")]
-[assembly: AssemblyFileVersion("11.0.0.0")]
+[assembly: AssemblyVersion("12.0.0.0")]
+[assembly: AssemblyFileVersion("12.0.0.0")]
 
 static class Program
 {

@@ -1,10 +1,10 @@
 # پریست‌های Ray Tracing برای RX 6800 XT — cyberpunk-rdna2
 
-این سند سه پریست RT بهینه‌شده برای **AMD Radeon RX 6800 XT 16 GB (RDNA 2)** را توضیح می‌دهد که در بیلد **Core 3** اضافه شده‌اند:
+این سند سه پریست RT بهینه‌شده برای **AMD Radeon RX 6800 XT 16 GB (RDNA 2)** را توضیح می‌دهد که در بیلد **Core 3** اضافه شدند و در **Core 12** برای سایه‌های RT قابل‌مشاهده، سایه‌های raster اولترا و مصرف حافظهٔ کمتر به‌روزرسانی شدند:
 
-- `series-s` — **Xbox Series S (very light RT)**
-- `ps5` — **PS5 (full balanced RT)**
-- `ps5-pro` — **PS5 Pro (maximum RT)**
+- `series-s` — **Xbox Series S (light RT with visible sun/distant/moving RT shadows)**
+- `ps5` — **PS5 (full balanced RT with visible RT shadows)**
+- `ps5-pro` — **PS5 Pro (maximum RT, high RT shadows)**
 
 همهٔ این پریست‌ها فقط زمانی اعمال می‌شوند که خودت `ray_tracing` را روی یکی از این سه مقدار بگذاری. مقدار پیش‌فرض/قبلی (`full`) و حالت‌های `off`/`lite` دقیقاً مثل قبل کار می‌کنند و مسیرها، سیوها، `settings.ini` و کش شیدر دست‌نخورده می‌مانند.
 
@@ -44,30 +44,33 @@ CALL PLAY.cmd
 | ردیف / پارامتر | series-s (Series S) | ps5 (PS5) | ps5-pro (PS5 Pro) |
 |---|---:|---:|---:|
 | `bvh_quality` | `low` (0) | `high` (2) | `ultra` (3) |
-| `rt_directional_shadows` | `low` (0) | `low` (0) | `medium` (1) |
-| `rt_local_shadows` | `low` (0) | `low` (0) | `low` (0) |
-| `rt_lod_light_shadows` | `off` (0) | `on` (1) | `on` (1) |
-| `rt_dynamic_shadows` | `off` (0) | `on` (1) | `on` (1) |
-| `directional_shadow_quality` | `medium` (1) | `high` (2) | `ultra` (3) |
-| `local_shadow_quality` | `medium` (1) | `high` (2) | `ultra` (3) |
-| `shadow_soft_shadows` | `medium` (1) | `high` (2) | `ultra` (3) |
-| `directional_screen_space_shadow_quality` | `1` | `2` | `3` |
-| `shadow_alpha_shadow_quality` | `medium` (1) | `high` (2) | `ultra` (3) |
-| `shadow_grass_shadows` | `medium` (1) | `high` (2) | `ultra` (3) |
+| `rt_directional_shadows` | `medium` (1) | `medium` (1) | `high` (2) |
+| `rt_local_shadows` | `low` (0) | `medium` (1) | `high` (2) |
+| `rt_lod_light_shadows` | `on` (1) | `on` (1) | `on` (1) |
+| `rt_dynamic_shadows` | `on` (1) | `on` (1) | `on` (1) |
+| `directional_shadow_quality` | `medium` (1) | `ultra` (3) | `ultra` (3) |
+| `local_shadow_quality` | `medium` (1) | `ultra` (3) | `ultra` (3) |
+| `shadow_soft_shadows` | `medium` (1) | `ultra` (3) | `ultra` (3) |
+| `directional_screen_space_shadow_quality` | `1` | `3` | `3` |
+| `shadow_alpha_shadow_quality` | `medium` (1) | `ultra` (3) | `ultra` (3) |
+| `shadow_grass_shadows` | `medium` (1) | `ultra` (3) | `ultra` (3) |
 | `shadow_long_shadows` | `off` (0) | `on` (1) | `on` (1) |
 | `shadow_particle_shadows` | `off` (0) | `on` (1) | `on` (1) |
 | `ssro_sample_count` | `2` | `4` | `8` |
-| `world_height_shadow_quality` | `1` | `2` | `3` |
+| `world_height_shadow_quality` | `1` | `3` | `3` |
 | `frame_rate` (بودجهٔ فریم) | `60` | `120` | `unlimited` (240) |
-| `vram_target` | `80%` | `88%` | `90%` |
+| `vram_target` | `75%` | `80%` | `85%` |
 | Refit rate (`BOGDY_RT_REFIT_EVERY`) | هر 4 فریم | هر 2 فریم | هر فریم |
-| Positions pool (`BOGDY_RT_POSITIONS_MB`) | 256 MiB | 512 MiB | 1024 MiB |
+| Positions pool (`BOGDY_RT_POSITIONS_MB`) | 256 MiB | 384 MiB | 512 MiB |
 | Serial BVH builds (`BOGDY_RT_SERIAL_BUILDS`) | روشن | روشن | روشن |
 | Denoiser (`BOGDY_TITLE_DENOISERS`) | `histories` (فقط history خاموش) | `on` (کامل) | `on` (کامل) |
 
 ### نکته‌های طراحی و جلوگیری از آرتیفکت
 
-- **`rt_local_shadows` در هر سه پریست روی `low` می‌ماند.** در گزارش‌های RX 9000، بالا بردن سایه‌های RT محلی/خورشیدی باعث سایه‌های درختی زاویه‌دار/بی‌برگ و بلوک‌شدن روی کاراکترها شده بود؛ پایین نگه داشتن `rt_local_shadows` از بلوک‌ها و آرتیفکت‌های شیشه/سایه جلوگیری می‌کند. فقط `ps5-pro` سایهٔ خورشیدی RT را یک پله به `medium` می‌برد.
+- **سایه‌های RT قابل‌مشاهده (Core 12):** در هر سه پریست `rt_directional_shadows` حداقل `medium`، `rt_dynamic_shadows = on` و `rt_lod_light_shadows = on` است؛ `series-s` سایهٔ RT محلی را خاموش نگه می‌دارد، `ps5` آن را `medium` و `ps5-pro` سایه‌های RT خورشیدی/محلی را `high` می‌کند. سایه‌های raster در `ps5`/`ps5-pro` هم اولترا هستند و سایه‌های RT و raster با هم روی هم قرار می‌گیرند تا سایه‌های دقیق‌تر و تمیزتر دیده شوند. اگر سایهٔ درختی/بلوکی مشاهده شد، با نوشتن مقدار `rt_local_shadows` در `settings.ini` (مثلاً `low`) یا انتخاب پریست سبک‌تر A/B کن.
+- **کاهش حافظه (Core 12):** استخر موقعیت مثلث‌های RT در `ps5` به ۳۸۴ MiB و در `ps5-pro` به ۵۱۲ MiB کاهش یافت و هدف حافظهٔ کارت به ۷۵٪/۸۰٪/۸۵٪ رسید. بافر positions sparse است و فقط به اندازهٔ استفاده commit می‌شود.
+- **`BOGDY_RT_BUILD_STAGE_BARRIER` (Core 12):** وقتی یکی از این پریست‌ها فعال باشد به‌صورت پیش‌فرض روشن است تا انتظار بعد از ساخت BVH فقط مراحل RT/copy/post-build/compute را پوشش دهد نه کل کار raster قبلی؛ با `BOGDY_RT_BUILD_STAGE_BARRIER=0` می‌توان خاموشش کرد.
+- **`rt_local_shadows` در Core 10 روی `low` بود؛ Core 12 آن را برای `ps5`/`ps5-pro` روشن کرد.** اگر روی زمین‌های خاص آرتیفکت دیدی، `rt_local_shadows = low` یا `BOGDY_TITLE_DENOISERS=histories` را امتحان کن.
 - **اصلاحات Core 2 دست‌نخورده‌اند:** `BOGDY_FSR_INPUT_FIT` (رفع خرابی ورودی بزرگ‌تر از رندر در FSR 4.1.2)، `BOGDY_AMD_FSR_MASKS=off` برای FSR 4 و شیدرهای LOD depth-reject درختان روی همهٔ پریست‌ها فعال می‌مانند؛ هیچ پریستی مسیر FSR/شیشه را تغییر نمی‌دهد.
 - **`BOGDY_RT_SERIAL_BUILDS` روی هر سه روشن است.** این سوییچ ساخت BVH را تک‌به‌تک می‌کند و مسیر کاهش ریسک `DXGI_ERROR_DEVICE_REMOVED` داخل `BuildRaytracingAccelerationStructure` روی RX 6800 XT است. با `BOGDY_RT_SERIAL_BUILDS=0` می‌توانی خاموشش کنی.
 - **دِنویزر:** مقدار `histories` (جدید در Core 3) فقط temporal history انعکاس‌ها/GI را به طول ۱ می‌آورد و فیلترهای spatial را دست‌نخورده نگه می‌دارد؛ چون خاموش‌کردن فیلترهای spatial انعکاس‌ها در A/B خود موتور (PR #930) آرتیفکت قرمز/سالمون روی شیشهٔ ماشین‌ها و افت ۱۶ تا ۳۴ درصدی در صحنه‌های انعکاسی نشان داده بود. `ps5` و `ps5-pro` دِنویزر کامل بازی را نگه می‌دارند (بالاترین کیفیت ممکن؛ موتور فقط on/off دارد).
@@ -84,15 +87,15 @@ CALL PLAY.cmd
 | معیار | series-s | ps5 | ps5-pro | مبنای محاسبه |
 |---|---:|---:|---:|---|
 | نرخ به‌روزرسانی BVH | ۱ بار هر ۴ فریم (۱۵ بار در ۶۰ فریم) | ۱ بار هر ۲ فریم (۳۰ بار در ۶۰ فریم) | هر فریم (۶۰ بار در ۶۰ فریم) | `refit_every`؛ نصف/برابر/دو برابر شدن کار refit نسبت به هر فریم |
-| سقف pool موقعیت مثلث‌ها | ۲۵۶ MiB | ۵۱۲ MiB | ۱۰۲۴ MiB | `BOGDY_RT_POSITIONS_MB`؛ نسبت به پیش‌فرض ۵۱۲ MiB: ۰٫۵× / ۱× / ۲× (بافر sparse است و فقط به‌اندازهٔ استفاده commit می‌شود) |
+| سقف pool موقعیت مثلث‌ها | ۲۵۶ MiB | ۳۸۴ MiB | ۵۱۲ MiB | `BOGDY_RT_POSITIONS_MB`؛ سقف Core 12 نسبت به Core 10: ps5 از ۵۱۲ به ۳۸۴ و ps5-pro از ۱۰۲۴ به ۵۱۲ کم شد |
 | کیفیت ساختار BVH | low | high | ultra | `bvh_quality`؛ کیفیت/حجم ساختار پله‌ای |
-| سایه‌های RT | sun/local low، distant/dynamic off | sun/local low، distant/dynamic on | sun medium، local low، distant/dynamic on | `rt_*` |
-| رزولوشن/نمونه‌برداری سایه | medium / ۲ نمونه | high / ۴ نمونه | ultra / ۸ نمونه | ردیف‌های `*_shadow_quality` و `ssro_sample_count` |
+| سایه‌های RT | sun medium، local low، distant/dynamic on | sun medium، local medium، distant/dynamic on | sun high، local high، distant/dynamic on | `rt_*` |
+| رزولوشن/نمونه‌برداری سایه | medium / ۲ نمونه | ultra / ۴ نمونه | ultra / ۸ نمونه | ردیف‌های `*_shadow_quality` و `ssro_sample_count` |
 | بودجهٔ فریم | کپ ۶۰ | کپ ۱۲۰ | بدون کپ (۲۴۰) | `frame_rate` |
-| هدف حافظهٔ کارت | ۸۰٪ | ۸۸٪ | ۹۰٪ | `vram_target` |
+| هدف حافظهٔ کارت | ۷۵٪ | ۸۰٪ | ۸۵٪ | `vram_target` |
 | دِنویزر | history خاموش، spatial روشن | کامل | کامل | `BOGDY_TITLE_DENOISERS` |
 | برآورد هزینهٔ GPU در صحنه‌های RT (نسبی، غیراندازه‌گیری‌شده) | کمترین (مرجع) | بیشتر از series-s؛ کمتر از ps5-pro | بیشترین | از ترکیب refit/BVH/سایه‌ها؛ نیازمند اندازه‌گیری واقعی |
-| برآورد VRAM اضافهٔ RT (نسبی، غیراندازه‌گیری‌شده) | کمترین (سقف pool ۲۵۶ MiB) | متوسط (سقف pool ۵۱۲ MiB + ساختار high) | بیشترین (سقف pool ۱۰۲۴ MiB + ساختار ultra) | سقف pool قطعی است؛ مصرف واقعی ساختار/بافت نیازمند اندازه‌گیری F9 است |
+| برآورد VRAM اضافهٔ RT (نسبی، غیراندازه‌گیری‌شده) | کمترین (سقف pool ۲۵۶ MiB) | متوسط (سقف pool ۳۸۴ MiB + ساختار high) | بیشترین (سقف pool ۵۱۲ MiB + ساختار ultra) | سقف pool قطعی است؛ مصرف واقعی ساختار/بافت نیازمند اندازه‌گیری F9 است |
 | کیفیت تصویری | پایه (RT سبک) | متعادل/کامل | حداکثری | تنظیمات جدول بالا |
 
 ### روش اندازه‌گیری پیشنهادی روی RX 6800 XT واقعی

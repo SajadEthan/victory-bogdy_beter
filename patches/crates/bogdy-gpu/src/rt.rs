@@ -215,6 +215,19 @@ mod lite_tests {
     use super::skip_refit_with;
 
     #[test]
+    fn build_stage_barrier_follows_the_rdna2_profile_unless_set() {
+        use super::build_stage_barrier_value;
+        assert!(!build_stage_barrier_value(None, false));
+        assert!(build_stage_barrier_value(None, true));
+        assert!(build_stage_barrier_value(Some("1"), false));
+        assert!(!build_stage_barrier_value(Some("0"), true));
+        assert!(!build_stage_barrier_value(Some("off"), true));
+        assert!(build_stage_barrier_value(Some("default"), true));
+        assert!(build_stage_barrier_value(Some("auto"), true));
+        assert!(!build_stage_barrier_value(Some("default"), false));
+    }
+
+    #[test]
     fn should_refit_every_frame_when_not_lite() {
         assert!((0..8).all(|f| !skip_refit_with(1, 0x1000, f)));
     }
@@ -3804,25 +3817,39 @@ fn build_waits(serial: bool, index: usize, batch_says: bool) -> bool {
     batch_says || (serial && index > 0)
 }
 
-/// V3.1 (`BOGDY_RT_BUILD_STAGE_BARRIER=1`, off by default until A/B): the global wait after a
-/// call's builds is an enhanced global barrier whose "before" scope is only the ray-tracing
-/// build, copy and post-build-info stages and compute (the decode, position-copy and instance
-/// passes), not every stage, so unrelated raster work before it is not drained. Everything
-/// after still waits (unknown title geometry and scratch stay ordered). Idea of vodka-rdna PR
-/// #394 (Rssln-0o0, GPL-3.0, credited in NOTICE.md); our own code. It replaces only the default
-/// global wait; `BOGDY_RT_SCOPED_BARRIERS=1` keeps its own.
+/// V3.1 (`BOGDY_RT_BUILD_STAGE_BARRIER=1`; cyberpunk-rdna2: on by default when
+/// an RX 6800 XT ray-tracing profile is active, explicit `0`/`off` turns it
+/// off): the global wait after a call's builds is an enhanced global barrier
+/// whose "before" scope is only the ray-tracing build, copy and post-build-info
+/// stages and compute (the decode, position-copy and instance passes), not
+/// every stage, so unrelated raster work before it is not drained. Everything
+/// after still waits (unknown title geometry and scratch stay ordered). Idea of
+/// vodka-rdna PR #394 (Rssln-0o0, GPL-3.0, credited in NOTICE.md); our own code.
+/// It replaces only the default global wait; `BOGDY_RT_SCOPED_BARRIERS=1` keeps
+/// its own.
+/// Whether the RX 6800 XT preset or an explicit switch turns [`build_stage_barrier`]
+/// on: an explicit `1` turns it on, `0`/`off` off; unset, `auto` or `default`
+/// follows the active RX 6800 XT ray-tracing profile.
+fn build_stage_barrier_value(asked: Option<&str>, profile_active: bool) -> bool {
+    match asked.map(str::trim).filter(|v| !v.is_empty()) {
+        None => profile_active,
+        Some(v) if v.eq_ignore_ascii_case("default") || v.eq_ignore_ascii_case("auto") => profile_active,
+        Some(v) => switch_on(Some(v)),
+    }
+}
+
 fn build_stage_barrier() -> bool {
-    static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        let on = switch_on(std::env::var("BOGDY_RT_BUILD_STAGE_BARRIER").ok().as_deref());
-        if on {
-            tracing::info!(
-                "host ray tracing: the wait after the builds starts at the RT and compute stages only \
-                 (BOGDY_RT_BUILD_STAGE_BARRIER)"
-            );
-        }
-        on
-    })
+    static ASKED: OnceLock<Option<String>> = OnceLock::new();
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    let asked = ASKED.get_or_init(|| std::env::var("BOGDY_RT_BUILD_STAGE_BARRIER").ok());
+    let on = build_stage_barrier_value(asked.as_deref(), rdna2_profile_tuning().is_some());
+    if on && !LOGGED.swap(true, Ordering::Relaxed) {
+        tracing::info!(
+            "host ray tracing: the wait after the builds starts at the RT and compute stages only \
+             (BOGDY_RT_BUILD_STAGE_BARRIER / RX 6800 XT preset)"
+        );
+    }
+    on
 }
 
 /// The stages [`build_stage_barrier`] waits for.

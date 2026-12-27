@@ -7,11 +7,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $version = 'v3.1.1'
-$tag = 'cyberpunk-rdna2-core-11'
-$coreLabel = 'Core 11'
-$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip'
-$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core11.zip'
-$launcherZipName = 'cyberpunk-rdna2-launcher-standalone-core11.zip'
+$tag = 'cyberpunk-rdna2-core-12'
+$coreLabel = 'Core 12'
+$zipName = 'cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core12.zip'
+$sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core12.zip'
+$launcherZipName = 'cyberpunk-rdna2-launcher-standalone-core12.zip'
 $work = Join-Path $env:RUNNER_TEMP "cyberpunk-rdna2-package"
 if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
 New-Item -ItemType Directory -Force $work, $Dist | Out-Null

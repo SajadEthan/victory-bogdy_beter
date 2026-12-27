@@ -1,5 +1,14 @@
 # Rollback — cyberpunk-rdna2 Core
 
+## برگشت تغییرات Core 12 (سایه‌های اولترا، RT قابل‌مشاهده، حافظهٔ کمتر و کاهش ghosting FG)
+
+- **خاموش‌کردن کل پروفایل Core 12:** `set VICTORY_FORCE_RDNA2_QUALITY=off` و سپس `CALL PLAY.cmd`؛ یا در `settings.ini` مقدار `rdna2_quality = off`. این کار سایه‌های اولترا، نورپردازی/چهره/تکسچرهای بالاتر، `motion_blur = off`/`vrs_enabled = off` و هدف حافظهٔ ۸۵٪ را در زمان اجرا به مقادیر خود بازی/فایل برمی‌گرداند (کش/سیو/نصب دست‌نخورده).
+- **برگرداندن یک ردیف خاص:** هر ردیف را می‌توانی در `settings.ini` با مقدار دلخواه بنویسی (مقدار فایل بر پروفایل اولویت دارد)؛ مثلاً `motion_blur = on`، `vrs_enabled = on`، `vram_target = 88%`، `directional_shadow_quality = high`، `lighting_quality = high`، `ped_max_texture_quality = high`، `reflection_quality = medium` (چون `reflection_quality` در شروع اعمال می‌شود، از F10 حین بازی تغییرش نده).
+- **پریست‌های RT:** برای برگشت به مقادیر قدیمی سایه‌های RT/استخر حافظه، مقدار `rt_directional_shadows`/`rt_local_shadows` را در `settings.ini` بنویس یا `ray_tracing = full` را انتخاب کن. `BOGDY_RT_BUILD_STAGE_BARRIER=0` باریِر پیش‌فرض Core 12 را خاموش می‌کند و `BOGDY_RT_POSITIONS_MB=512`/`1024` و `BOGDY_VRAM_TARGET_PCT=88` تیونینگ حافظه را برمی‌گردانند.
+- **غیرفعال‌کردن کاهش ghosting تنظیمات:** `motion_blur = on` یا `vrs_enabled = on` در `settings.ini` (یا حذف پروفایل)؛ اگر باز هم ghosting بود `frame_generation = off` یا `BOGDY_FSR_HUDLESS=0` (رفتار قدیمی HUD) را A/B کن.
+- **برگشت کامل به Core 11:** فایل‌های نسخه را از بستهٔ `cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core11.zip` (یا از `recovery\pre-update-*`/healthy snapshot) دوباره در همان پوشه استخراج کن؛ سیوها، `settings.ini` (ردیف‌های جدید نادیده گرفته می‌شوند)، کش شیدر و `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\` دست‌نخورده می‌مانند.
+- **انتشار لانچر مستقل:** تگ `cyberpunk-rdna2-launcher-standalone` حالا `cyberpunk-rdna2-launcher-standalone-core12.zip` (لانچر نسخهٔ 12.0.0.0) را دارد و روی تگ‌های `core-N` یا سیو/کش اثری ندارد.
+
 ## برگشت تغییرات Core 11 (لانچر کامل تنظیمات، دانلود فایل‌ها و لانچر مستقل)
 
 - **فایل‌های دانلودشده در لانچر:** بسته/سورس/لانچر مستقل/`SHA256SUMS.txt` در `%LOCALAPPDATA%\VIctoryBogdy\cyberpunk-rdna2-launcher\updates\` ذخیره می‌شوند؛ پاک‌کردن یا نگه‌داشتن آن‌ها به سیو، تنظیمات، کش شیدر یا نصب بازی کاری ندارد. نصب بسته فقط با دکمهٔ **Install update** انجام می‌شود.

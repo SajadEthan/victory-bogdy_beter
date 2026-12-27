@@ -359,14 +359,14 @@ pub struct Rdna2RtPreset {
     pub denoisers: Option<&'static str>,
 }
 
-/// Xbox Series S: very light RT (lowest BVH, RT shadows low/off, 4-frame refit,
-/// small positions pool, 80% card memory target, 60 fps budget).
+/// Xbox Series S: light RT (lowest BVH, low RT sun/distant/moving shadows,
+/// 4-frame refit, 256 MiB positions pool, 75% card memory target, 60 fps budget).
 const RT_SERIES_S_SETS: &'static [(&'static str, f64)] = &[
     ("bvh_quality", 0.0),
-    ("rt_directional_shadows", 0.0),
+    ("rt_directional_shadows", 1.0),
     ("rt_local_shadows", 0.0),
-    ("rt_lod_light_shadows", 0.0),
-    ("rt_dynamic_shadows", 0.0),
+    ("rt_lod_light_shadows", 1.0),
+    ("rt_dynamic_shadows", 1.0),
     ("directional_shadow_quality", 1.0),
     ("local_shadow_quality", 1.0),
     ("shadow_soft_shadows", 1.0),
@@ -378,38 +378,39 @@ const RT_SERIES_S_SETS: &'static [(&'static str, f64)] = &[
     ("ssro_sample_count", 2.0),
     ("world_height_shadow_quality", 1.0),
     ("frame_rate", 60.0),
-    ("vram_target", 80.0),
+    ("vram_target", 75.0),
 ];
 
-/// PS5: full balanced RT (high BVH, distant RT lights and moving RT shadows on,
-/// RT sun/local shadows kept low to avoid the known tree/glass block artifacts,
-/// 2-frame refit, 512 MiB positions pool, 88% card memory target, 120 fps budget).
+/// PS5: full balanced RT with visible RT shadows (ultra BVH, RT sun/local
+/// shadows medium, distant lights and moving shadows on, ultra raster shadow
+/// maps, 2-frame refit, 384 MiB positions pool, 80% card memory target, 120 fps).
 const RT_PS5_SETS: &'static [(&'static str, f64)] = &[
     ("bvh_quality", 2.0),
-    ("rt_directional_shadows", 0.0),
-    ("rt_local_shadows", 0.0),
+    ("rt_directional_shadows", 1.0),
+    ("rt_local_shadows", 1.0),
     ("rt_lod_light_shadows", 1.0),
     ("rt_dynamic_shadows", 1.0),
-    ("directional_shadow_quality", 2.0),
-    ("local_shadow_quality", 2.0),
-    ("shadow_soft_shadows", 2.0),
-    ("directional_screen_space_shadow_quality", 2.0),
-    ("shadow_alpha_shadow_quality", 2.0),
-    ("shadow_grass_shadows", 2.0),
+    ("directional_shadow_quality", 3.0),
+    ("local_shadow_quality", 3.0),
+    ("shadow_soft_shadows", 3.0),
+    ("directional_screen_space_shadow_quality", 3.0),
+    ("shadow_alpha_shadow_quality", 3.0),
+    ("shadow_grass_shadows", 3.0),
     ("shadow_long_shadows", 1.0),
     ("shadow_particle_shadows", 1.0),
     ("ssro_sample_count", 4.0),
-    ("world_height_shadow_quality", 2.0),
+    ("world_height_shadow_quality", 3.0),
     ("frame_rate", 120.0),
-    ("vram_target", 88.0),
+    ("vram_target", 80.0),
 ];
 
-/// PS5 Pro: maximum RT (ultra BVH, sun RT shadows medium while local stay low,
-/// every-frame refit, 1024 MiB positions pool, 90% card memory target, no frame cap).
+/// PS5 Pro: maximum RT (ultra BVH, RT sun/local shadows high, distant and
+/// moving RT shadows on, every-frame refit, 512 MiB positions pool, 85% card
+/// memory target, no frame cap).
 const RT_PS5_PRO_SETS: &'static [(&'static str, f64)] = &[
     ("bvh_quality", 3.0),
-    ("rt_directional_shadows", 1.0),
-    ("rt_local_shadows", 0.0),
+    ("rt_directional_shadows", 2.0),
+    ("rt_local_shadows", 2.0),
     ("rt_lod_light_shadows", 1.0),
     ("rt_dynamic_shadows", 1.0),
     ("directional_shadow_quality", 3.0),
@@ -423,7 +424,7 @@ const RT_PS5_PRO_SETS: &'static [(&'static str, f64)] = &[
     ("ssro_sample_count", 8.0),
     ("world_height_shadow_quality", 3.0),
     ("frame_rate", 240.0),
-    ("vram_target", 90.0),
+    ("vram_target", 85.0),
 ];
 
 /// The RX 6800 XT ray-tracing presets, in the order of the `ray_tracing` choices
@@ -441,7 +442,7 @@ pub const RDNA2_RT_PRESETS: &[Rdna2RtPreset] = &[
         key: "ps5",
         sets: RT_PS5_SETS,
         refit_every: 2,
-        positions_mb: 512,
+        positions_mb: 384,
         serial_builds: true,
         denoisers: Some("on"),
     },
@@ -449,7 +450,7 @@ pub const RDNA2_RT_PRESETS: &[Rdna2RtPreset] = &[
         key: "ps5-pro",
         sets: RT_PS5_PRO_SETS,
         refit_every: 1,
-        positions_mb: 1024,
+        positions_mb: 512,
         serial_builds: true,
         denoisers: Some("on"),
     },
@@ -471,30 +472,46 @@ pub fn rdna2_rt_profile(value: f64) -> Option<&'static Rdna2RtPreset> {
 /// for rows FPS mode owns while FPS mode is on.
 pub const RDNA2_QUALITY_VAR: &str = "BOGDY_RDNA2_QUALITY";
 
-/// Fields the RDNA 2 quality profile raises (never lowers; never past the values
-/// known to work in the engine's own "Highest quality" and PS5 presets, with
-/// the targeted extras for leaf silhouettes, water reflections and distant
-/// building textures). Reflection quality stays at medium (high crashed) and
-/// global illumination at high (ultra showed stripes); no ray-traced shadow
-/// field is raised (above low gauntlets/leaves appeared wrong on Radeon).
+/// Fields the RDNA 2 quality profile raises (or lowers where a switch's 0 is the
+/// better picture: motion blur and VRS off). Core 12 profile for the 16 GB RX
+/// 6800 XT: ultra raster shadows (leaf/fence silhouettes), ultra lighting and
+/// character/skin detail, higher-resolution characters/vehicles/weapons and
+/// closer distant textures, stronger streaming, and the ghosting-reducing
+/// motion-blur-off / full-rate-shading rows. Global illumination stays at high
+/// (ultra showed stripes) and reflections at high (set once at start, not during
+/// play). Ray-traced shadow rows belong to the ray-tracing presets.
 pub const RDNA2_QUALITY_SETS: &[(&str, NightSet)] = &[
-    // Shadows: sharp leaf and see-through silhouettes, full high shadow set.
-    ("directional_shadow_quality", NightSet::AtLeast(2.0)),
-    ("local_shadow_quality", NightSet::AtLeast(2.0)),
-    ("shadow_soft_shadows", NightSet::AtLeast(2.0)),
+    // Shadows: ultra maps, full soft/grass/screen-space/height/see-through set.
+    ("directional_shadow_quality", NightSet::AtLeast(3.0)),
+    ("local_shadow_quality", NightSet::AtLeast(3.0)),
+    ("shadow_soft_shadows", NightSet::AtLeast(3.0)),
     ("shadow_alpha_shadow_quality", NightSet::AtLeast(3.0)),
     ("shadow_alpha_tinted_shadows", NightSet::AtLeast(1.0)),
-    ("shadow_grass_shadows", NightSet::AtLeast(2.0)),
+    ("shadow_grass_shadows", NightSet::AtLeast(3.0)),
     ("shadow_long_shadows", NightSet::AtLeast(1.0)),
     ("shadow_particle_shadows", NightSet::AtLeast(1.0)),
-    ("directional_screen_space_shadow_quality", NightSet::AtLeast(2.0)),
-    ("world_height_shadow_quality", NightSet::AtLeast(2.0)),
-    ("alpha_transmission", NightSet::AtLeast(2.0)),
-    // Faces and character textures: full-quality ped/head textures and skin.
+    ("directional_screen_space_shadow_quality", NightSet::AtLeast(3.0)),
+    ("world_height_shadow_quality", NightSet::AtLeast(3.0)),
+    ("alpha_transmission", NightSet::AtLeast(3.0)),
+    // Lighting, faces and character materials.
+    ("lighting_quality", NightSet::AtLeast(3.0)),
+    ("global_illumination_quality", NightSet::AtLeast(2.0)),
+    ("reflection_quality", NightSet::AtLeast(2.0)),
+    ("particle_quality", NightSet::AtLeast(2.0)),
+    ("subsurface_scatter_quality", NightSet::AtLeast(3.0)),
+    ("decal_quality", NightSet::AtLeast(3.0)),
+    ("tessellation", NightSet::AtLeast(2.0)),
+    ("fur_display_quality", NightSet::AtLeast(2.0)),
+    ("deepsurface_quality", NightSet::AtLeast(2.0)),
+    ("pom_quality", NightSet::AtLeast(3.0)),
+    ("hair_simulation_quality", NightSet::AtLeast(2.0)),
+    // Faces, people, props, weapons and vehicles: full texture limits and detail.
     ("ped_max_texture_quality", NightSet::AtLeast(3.0)),
-    ("ped_prop_max_texture_quality", NightSet::AtLeast(2.0)),
-    ("subsurface_scatter_quality", NightSet::AtLeast(2.0)),
-    ("decal_quality", NightSet::AtLeast(2.0)),
+    ("ped_prop_max_texture_quality", NightSet::AtLeast(3.0)),
+    ("weapon_max_texture_quality", NightSet::AtLeast(3.0)),
+    ("vehicle_max_texture_quality", NightSet::AtLeast(3.0)),
+    ("vehicle_hd_count", NightSet::AtLeast(4.0)),
+    ("vehicle_lod_bias", NightSet::AtLeast(0.5)),
     // Water: surface, lighting, simulation, tessellation, SSR and reflection size.
     ("water_quality", NightSet::AtLeast(2.0)),
     ("water_lighting_quality", NightSet::AtLeast(2.0)),
@@ -504,17 +521,29 @@ pub const RDNA2_QUALITY_SETS: &[(&str, NightSet)] = &[
     ("water_reflection_ssr", NightSet::AtLeast(1.0)),
     ("water_reflection_res_x", NightSet::AtLeast(1024.0)),
     ("water_reflection_res_y", NightSet::AtLeast(512.0)),
-    // Buildings, foliage shapes and streaming: building/distant texture
-    // distance, relief, imposters, streaming quality and uploads per frame,
-    // away from CPU draw-call rows (lod_scale, grass_lod, crowds).
-    ("tex_lod_scale_buildings", NightSet::AtLeast(1.5)),
-    ("tex_lod_scale_lod", NightSet::AtLeast(1.5)),
-    ("texture_streaming_quality", NightSet::AtLeast(2.0)),
-    ("max_tex_upgrades_per_frame", NightSet::AtLeast(10.0)),
+    // Buildings, foliage and streaming: closer high-detail textures and faster
+    // streaming, away from CPU draw-call rows (lod_scale, grass_lod, crowds).
+    ("tex_lod_scale_global", NightSet::AtLeast(1.5)),
+    ("tex_lod_scale_buildings", NightSet::AtLeast(2.0)),
+    ("tex_lod_scale_lod", NightSet::AtLeast(2.0)),
+    ("tex_lod_scale_hd", NightSet::AtLeast(1.5)),
+    ("tex_lod_scale_objects", NightSet::AtLeast(1.5)),
+    ("texture_streaming_quality", NightSet::AtLeast(3.0)),
+    ("max_tex_upgrades_per_frame", NightSet::AtLeast(20.0)),
     ("imposter_quality", NightSet::AtLeast(3.0)),
-    ("tree_quality", NightSet::AtLeast(2.0)),
-    ("pom_quality", NightSet::AtLeast(2.0)),
+    ("tree_quality", NightSet::AtLeast(3.0)),
+    // Frame-generation ghosting and throughput: motion blur off, full-rate
+    // shading (VRS off), async compute and transfer queues on.
+    ("motion_blur", NightSet::AtMost(0.0)),
+    ("vrs_enabled", NightSet::AtMost(0.0)),
+    ("async_compute_enabled", NightSet::AtLeast(1.0)),
+    ("transfer_queues_enabled", NightSet::AtLeast(1.0)),
 ];
+
+/// Card-memory target percent the RDNA 2 quality profile asks for when the
+/// player left `vram_target` at default (below the engine's 88% on Radeon, so
+/// cached fine textures are released sooner and VRAM use stays lower).
+pub const RDNA2_VRAM_TARGET_PCT: u64 = 85;
 
 /// The `rdna2_quality` row's choice: off, on, auto (default).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2677,8 +2706,14 @@ mod tests {
             assert!((1..=8).contains(&profile.refit_every), "{} refit", profile.key);
             assert!((1..=4095).contains(&profile.positions_mb), "{} positions", profile.key);
             assert!(profile.serial_builds, "{} serial builds", profile.key);
-            // Local ray-traced shadows stay at their lowest to avoid the known block and glass artifacts.
-            assert_eq!(profile.sets.iter().find(|(k, _)| *k == "rt_local_shadows").map(|(_, v)| *v), Some(0.0), "{}", profile.key);
+            // Series S keeps local ray-traced shadows at their lowest; PS5/PS5 Pro turn them on.
+            let local_rt = profile.sets.iter().find(|(k, _)| *k == "rt_local_shadows").map(|(_, v)| *v);
+            if profile.key == "series-s" {
+                assert_eq!(local_rt, Some(0.0), "{}", profile.key);
+            } else {
+                assert!(local_rt.unwrap_or(0.0) >= 1.0, "{}: visible RT local shadows", profile.key);
+            }
+            assert!(profile.sets.iter().find(|(k, _)| *k == "rt_directional_shadows").is_some_and(|(_, v)| *v >= 1.0));
             let mut keys: Vec<&str> = profile.sets.iter().map(|(k, _)| *k).collect();
             keys.sort_unstable();
             keys.dedup();
@@ -2729,14 +2764,22 @@ mod tests {
             let s = SETTINGS.iter().find(|s| s.key == key).unwrap_or_else(|| panic!("no row {key}"));
             assert!(s.target.in_block(), "{key}: a title field");
             assert!(!s.read_only(), "{key}");
-            let NightSet::AtLeast(value) = set else { panic!("{key}: only raises") };
+            let value = match set {
+                NightSet::AtLeast(v) | NightSet::AtMost(v) => v,
+            };
             assert!(s.choices.iter().any(|c| (c.value - value).abs() < 1e-4), "{key} = {value}");
             for current in [0.0, 1.0, 2.0, 3.0] {
                 if let Some(new) = rdna2_quality_value(key, current, None) {
-                    assert!(new > current, "{key}: {current} -> {new} lowers");
+                    match set {
+                        NightSet::AtLeast(_) => assert!(new > current, "{key}: {current} -> {new} lowers"),
+                        NightSet::AtMost(_) => assert!(new < current, "{key}: {current} -> {new} raises"),
+                    }
                 }
             }
-            assert_eq!(rdna2_quality_value(key, 4096.0, None), None, "{key}: never lowers");
+            match set {
+                NightSet::AtLeast(_) => assert_eq!(rdna2_quality_value(key, 4096.0, None), None, "{key}: never lowers"),
+                NightSet::AtMost(_) => assert!(rdna2_quality_value(key, 4096.0, None).is_some(), "{key}: lowers a high value"),
+            }
             assert!(!key.starts_with("rt_"), "{key}");
             for banned in [
                 "mirror",
@@ -2755,25 +2798,57 @@ mod tests {
         for key in [
             "shadow_alpha_shadow_quality",
             "directional_shadow_quality",
-            "water_quality",
-            "water_reflection_ssr",
-            "water_reflection_res_x",
+            "local_shadow_quality",
+            "lighting_quality",
+            "subsurface_scatter_quality",
             "ped_max_texture_quality",
-            "tex_lod_scale_buildings",
+            "ped_prop_max_texture_quality",
+            "weapon_max_texture_quality",
+            "vehicle_max_texture_quality",
             "texture_streaming_quality",
+            "tex_lod_scale_buildings",
+            "tex_lod_scale_global",
             "imposter_quality",
+            "tree_quality",
+            "pom_quality",
+            "motion_blur",
+            "vrs_enabled",
         ] {
             assert!(RDNA2_QUALITY_SETS.iter().any(|(k, _)| *k == key), "{key}");
         }
-        // Caps kept from the engine's known-to-work set (ultra GI/reflections/shadow maps stay out).
+        // Core 12: ultra shadows, ultra faces/lighting/textures, motion blur and VRS off.
         let directional = RDNA2_QUALITY_SETS.iter().find(|(k, _)| *k == "directional_shadow_quality").map(|(_, set)| *set);
-        assert_eq!(directional, Some(NightSet::AtLeast(2.0)));
+        assert_eq!(directional, Some(NightSet::AtLeast(3.0)));
         assert_eq!(rdna2_quality_value("shadow_alpha_shadow_quality", 2.0, None), Some(3.0));
         assert_eq!(rdna2_quality_value("ped_max_texture_quality", 2.0, None), Some(3.0));
+        assert_eq!(rdna2_quality_value("subsurface_scatter_quality", 2.0, None), Some(3.0));
+        assert_eq!(rdna2_quality_value("lighting_quality", 2.0, None), Some(3.0));
+        assert_eq!(rdna2_quality_value("motion_blur", 1.0, None), Some(0.0));
+        assert_eq!(rdna2_quality_value("vrs_enabled", 1.0, None), Some(0.0));
+        assert_eq!(rdna2_quality_value("texture_streaming_quality", 2.0, None), Some(3.0));
         let mut keys: Vec<&str> = RDNA2_QUALITY_SETS.iter().map(|(k, _)| *k).collect();
         keys.sort_unstable();
         keys.dedup();
         assert_eq!(keys.len(), RDNA2_QUALITY_SETS.len(), "no field twice");
+    }
+
+    #[test]
+    fn rdna2_rt_profiles_deliver_visible_ray_tracing_with_lower_memory() {
+        let profile = |key: &str| RDNA2_RT_PRESETS.iter().find(|p| p.key == key).unwrap();
+        let value = |key: &str, field: &str| {
+            profile(key).sets.iter().find(|(k, _)| *k == field).map(|(_, v)| *v)
+        };
+        for key in ["series-s", "ps5", "ps5-pro"] {
+            assert!(value(key, "rt_directional_shadows").unwrap() >= 1.0, "{key}: RT sun shadows visible");
+            assert!(value(key, "rt_dynamic_shadows").unwrap() >= 1.0, "{key}: moving RT shadows on");
+            assert!(value(key, "rt_lod_light_shadows").unwrap() >= 1.0, "{key}: distant RT lights on");
+            assert!(value(key, "vram_target").unwrap() <= 85.0, "{key}: memory target capped");
+        }
+        assert!(value("ps5", "rt_local_shadows").unwrap() >= 1.0);
+        assert!(value("ps5-pro", "rt_local_shadows").unwrap() >= 2.0);
+        assert!(profile("ps5").positions_mb <= 384, "ps5 positions pool below the old 512 MiB");
+        assert!(profile("ps5-pro").positions_mb <= 512, "ps5-pro positions pool below the old 1024 MiB");
+        assert_eq!(RDNA2_VRAM_TARGET_PCT, 85);
     }
 
     #[test]

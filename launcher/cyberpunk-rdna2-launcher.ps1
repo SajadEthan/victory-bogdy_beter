@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $script:Brand = 'cyberpunk-rdna2'
-$script:VersionLabel = 'Core 11'
+$script:VersionLabel = 'Core 12'
 $script:BenchScenes = @('city', 'driving', 'interior')
 $script:LocalAppData = [Environment]::GetFolderPath('LocalApplicationData')
 $script:Lang = 'en'
@@ -457,7 +457,25 @@ $script:SettingDefs = @(
     @{ Key = 'max_tex_upgrades_per_frame'; Section = 'quality'; Label = 'max_tex_upgrades_per_frame'; Desc = 'desc_max_tex_upgrades_per_frame'; Choices = @('default', '1', '2', '5', '10', '20', '40') },
     @{ Key = 'imposter_quality'; Section = 'quality'; Label = 'imposter_quality'; Desc = 'desc_imposter_quality'; Choices = $script:ChoiceQuality },
     @{ Key = 'tree_quality'; Section = 'quality'; Label = 'tree_quality'; Desc = 'desc_tree_quality'; Choices = $script:ChoiceQuality },
-    @{ Key = 'pom_quality'; Section = 'quality'; Label = 'pom_quality'; Desc = 'desc_pom_quality'; Choices = $script:ChoiceQuality }
+    @{ Key = 'pom_quality'; Section = 'quality'; Label = 'pom_quality'; Desc = 'desc_pom_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'lighting_quality'; Section = 'quality'; Label = 'lighting_quality'; Desc = 'desc_lighting_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'global_illumination_quality'; Section = 'quality'; Label = 'global_illumination_quality'; Desc = 'desc_global_illumination_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'reflection_quality'; Section = 'quality'; Label = 'reflection_quality'; Desc = 'desc_reflection_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'particle_quality'; Section = 'quality'; Label = 'particle_quality'; Desc = 'desc_particle_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'tessellation'; Section = 'quality'; Label = 'tessellation'; Desc = 'desc_tessellation'; Choices = $script:ChoiceQuality },
+    @{ Key = 'fur_display_quality'; Section = 'quality'; Label = 'fur_display_quality'; Desc = 'desc_fur_display_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'deepsurface_quality'; Section = 'quality'; Label = 'deepsurface_quality'; Desc = 'desc_deepsurface_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'hair_simulation_quality'; Section = 'quality'; Label = 'hair_simulation_quality'; Desc = 'desc_hair_simulation_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'weapon_max_texture_quality'; Section = 'quality'; Label = 'weapon_max_texture_quality'; Desc = 'desc_weapon_max_texture_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'vehicle_max_texture_quality'; Section = 'quality'; Label = 'vehicle_max_texture_quality'; Desc = 'desc_vehicle_max_texture_quality'; Choices = $script:ChoiceQuality },
+    @{ Key = 'vehicle_hd_count'; Section = 'quality'; Label = 'vehicle_hd_count'; Desc = 'desc_vehicle_hd_count'; Choices = @('default', '0', '1', '2', '3', '4', '6', '8') },
+    @{ Key = 'vehicle_lod_bias'; Section = 'quality'; Label = 'vehicle_lod_bias'; Desc = 'desc_vehicle_lod_bias'; Choices = @('default', '-1', '-0.5', '0', '0.5', '1') },
+    @{ Key = 'tex_lod_scale_global'; Section = 'quality'; Label = 'tex_lod_scale_global'; Desc = 'desc_tex_lod_scale_global'; Choices = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2', '4') },
+    @{ Key = 'tex_lod_scale_hd'; Section = 'quality'; Label = 'tex_lod_scale_hd'; Desc = 'desc_tex_lod_scale_hd'; Choices = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2', '4') },
+    @{ Key = 'tex_lod_scale_objects'; Section = 'quality'; Label = 'tex_lod_scale_objects'; Desc = 'desc_tex_lod_scale_objects'; Choices = @('default', '0.25', '0.5', '0.75', '1', '1.5', '2', '4') },
+    @{ Key = 'vrs_enabled'; Section = 'quality'; Label = 'vrs_enabled'; Desc = 'desc_vrs_enabled'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'async_compute_enabled'; Section = 'quality'; Label = 'async_compute_enabled'; Desc = 'desc_async_compute_enabled'; Choices = $script:ChoiceSwitch },
+    @{ Key = 'transfer_queues_enabled'; Section = 'quality'; Label = 'transfer_queues_enabled'; Desc = 'desc_transfer_queues_enabled'; Choices = $script:ChoiceSwitch }
 )
 
 $script:Presets = [ordered]@{
@@ -1375,8 +1393,8 @@ function Get-CurrentReleaseInfo([string]$LauncherRoot) {
             try { $b = [IO.File]::ReadAllText($build) | ConvertFrom-Json; if ($b.PSObject.Properties.Name -contains 'commit') { $info.Commit = [string]$b.commit } } catch { }
         }
     }
-    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-11' }
-    if (-not $info.Version) { $info.Version = 'Core 11' }
+    if (-not $info.Tag) { $info.Tag = 'cyberpunk-rdna2-core-12' }
+    if (-not $info.Version) { $info.Version = 'Core 12' }
     return $info
 }
 
@@ -1913,7 +1931,7 @@ function Invoke-SelfTest {
         if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-11' 'cyberpunk-rdna2-core-10') -ne 'newer') { throw 'release compare newer' }
         if ((Compare-ReleaseTags 'cyberpunk-rdna2-core-11' 'cyberpunk-rdna2-core-11-hotfix') -ne 'different') { throw 'release compare different' }
         $riFallback = Get-CurrentReleaseInfo $tempBase
-        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-11' -or $riFallback.Version -ne 'Core 11') { throw 'release info fallback' }
+        if ($riFallback.Tag -ne 'cyberpunk-rdna2-core-12' -or $riFallback.Version -ne 'Core 12') { throw 'release info fallback' }
         [IO.File]::WriteAllText((Join-Path $tempBase 'release-info.json'), '{"tag":"cyberpunk-rdna2-core-11","version":"Core 11","commit":"deadbeef"}', [Text.Encoding]::UTF8)
         $ri = Get-CurrentReleaseInfo $tempBase
         if ($ri.Tag -ne 'cyberpunk-rdna2-core-11' -or $ri.Commit -ne 'deadbeef') { throw 'release info file read' }

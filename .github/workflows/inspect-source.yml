@@ -32,5 +32,5 @@ jobs:
           $lines = @(Get-Content -LiteralPath $planes)
           Write-Host ('===PLANES_LINES=' + $lines.Count + '===')
           Write-Host '===PLANES_A_BEGIN==='
-          $lines[0..([Math]::Min(399, $lines.Count - 1))] | ForEach-Object { Write-Host $_ }
+          $lines[0..([Math]::Min(139, $lines.Count - 1))] | ForEach-Object { Write-Host $_ }
           Write-Host '===PLANES_A_END==='

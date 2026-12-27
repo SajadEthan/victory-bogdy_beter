@@ -47,7 +47,10 @@ jobs:
             'Add-Type -AssemblyName PresentationFramework',
             'Add-Type -AssemblyName PresentationCore',
             'Add-Type -AssemblyName WindowsBase',
-            '$w = [Windows.Markup.XamlReader]::Parse([IO.File]::ReadAllText($env:LAUNCHER_XAML))',
+            '$text = [IO.File]::ReadAllText($env:LAUNCHER_XAML)',
+            '$base = ([Uri]([IO.Path]::GetDirectoryName($env:LAUNCHER_XAML))).AbsoluteUri',
+            '$text = $text.Replace("pack://siteoforigin:,,,/", $base)',
+            '$w = [Windows.Markup.XamlReader]::Parse($text)',
             'if ($null -eq $w) { throw "XAML parsed to nothing." }',
             'Write-Output "PARSE_OK"'
           ) | Set-Content -LiteralPath $checkFile -Encoding ascii

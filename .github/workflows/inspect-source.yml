@@ -1,0 +1,46 @@
+name: inspect source (temp)
+
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/inspect-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dump plane and shader sources from the published source archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'src'
+          $dest = Join-Path $work 'x'
+          New-Item -ItemType Directory -Force $work, $dest | Out-Null
+          $zip = Join-Path $work 'source.zip'
+          gh release download cyberpunk-rdna2-core-12 --pattern 'cyberpunk-rdna2-source-v3.1.1-core12.zip' --dir $work --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'source download failed' }
+          Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+          Write-Host '===SOURCE_MATCHES==='
+          Get-ChildItem -LiteralPath $dest -Recurse -File |
+            Where-Object { $_.Name -match 'plane|\.hlsl$|\.hlsli$|build\.rs$' -and $_.FullName -notmatch '\\target\\' } |
+            ForEach-Object { Write-Host ($_.FullName.Substring($dest.Length + 1) + ' ' + $_.Length) }
+          Write-Host '===BUILD_RS_DXC==='
+          Get-ChildItem -LiteralPath $dest -Recurse -Filter 'build.rs' -File |
+            Where-Object { $_.FullName -notmatch '\\target\\' } |
+            ForEach-Object {
+              Write-Host ('--- ' + $_.FullName.Substring($dest.Length + 1))
+              Get-Content -LiteralPath $_.FullName | Where-Object { $_ -match 'dxc|hlsl|shader|compile|planes|overlay' } | Select-Object -First 60
+            }
+          Write-Host '===PLANES_RS_BEGIN==='
+          $planes = Join-Path $dest 'crates\bogdy-gpu\src\planes.rs'
+          if (Test-Path -LiteralPath $planes) { Get-Content -LiteralPath $planes -Raw } else { Write-Host 'planes.rs not found' }
+          Write-Host '===PLANES_RS_END==='

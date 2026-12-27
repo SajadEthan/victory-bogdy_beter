@@ -1933,11 +1933,26 @@ function Invoke-SelfTest {
             Write-Host ("[selftest] xaml-style-" + [string]$styleFragIndex + " ok")
         }
         $parsedWindow = $null
-        try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlMatch.Groups[1].Value) }
+        Mark-Phase 'xaml-variants'
+        $xamlFull = $xamlMatch.Groups[1].Value
+        foreach ($variant in @(
+            @{ Name = 'a-noscrollbar'; Pattern = '(?s)\r?\n\s*<Style TargetType="ScrollBar">.*?</Style>' },
+            @{ Name = 'b-notooltip'; Pattern = '(?s)\r?\n\s*<Style TargetType="ToolTip">.*?</Style>' },
+            @{ Name = 'c-nolistboxstyle'; Pattern = '(?s)<ListBox\.ItemContainerStyle>.*?</ListBox\.ItemContainerStyle>' }
+        )) {
+            $variantXaml = [regex]::Replace($xamlFull, [string]$variant.Pattern, '')
+            Write-Host ("[selftest] variant " + [string]$variant.Name + " parse begin")
+            $variantWindow = [Windows.Markup.XamlReader]::Parse($variantXaml)
+            Write-Host ("[selftest] variant " + [string]$variant.Name + " parse ok")
+            $null = $variantWindow.FindName('QualityRows')
+            Write-Host ("[selftest] variant " + [string]$variant.Name + " findname-ok")
+        }
+        Write-Host '[selftest] original parse begin'
+        try { $parsedWindow = [Windows.Markup.XamlReader]::Parse($xamlFull) }
         catch { throw ('launcher xaml parse failed: ' + $_.Exception.Message) }
-        Mark-Phase 'xaml-parse-done'
-        if (-not $parsedWindow) { throw 'launcher xaml parsed to nothing' }
+        Write-Host '[selftest] original parse ok'
         foreach ($uiName in @('QualityRows', 'UpscaleRows', 'UpdDownloadLauncherBtn', 'UpdFilesText', 'LogBox', 'AdvancedPanel', 'NavAdvancedBtn', 'AdvRows', 'AdvFilterBox', 'AdvCategoryList', 'MaxBtn')) {
+            Write-Host ("[selftest] findname " + $uiName)
             if (-not $parsedWindow.FindName($uiName)) { throw "launcher xaml missing control: $uiName" }
         }
         Mark-Phase 'xaml-names'

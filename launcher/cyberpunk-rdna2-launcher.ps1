@@ -2161,6 +2161,7 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $updRoot 'mods\BogdyMenu\themes\cyberpunk-rdna2.ini'), 'old-theme', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $updRoot 'mods\BogdyMenu\other.ini'), 'keep-mod', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $updRoot 'user-save.txt'), 'keep-save', [Text.Encoding]::ASCII)
+        Mark-Phase 'upd-snapshot'
         $null = Save-HealthySnapshot $updRoot $updState 'Core 7'
         $pkgSrc = Join-Path $tempBase 'update-pkg-src'
         New-Item -ItemType Directory -Force -Path (Join-Path $pkgSrc 'scripts'), (Join-Path $pkgSrc 'launcher'), (Join-Path $pkgSrc 'mods\BogdyMenu\themes') | Out-Null
@@ -2177,11 +2178,14 @@ function Invoke-SelfTest {
         [IO.File]::WriteAllText((Join-Path $badPkgSrc 'victory-amd.exe'), 'x', [Text.Encoding]::ASCII)
         [IO.File]::WriteAllText((Join-Path $badPkgSrc 'build-info.json'), '{}', [Text.Encoding]::ASCII)
         if (Test-UpdateStagingRoot $badPkgSrc) { throw 'staging validation accepted missing launcher' }
+        Mark-Phase 'upd-zip'
         $updZip = Join-Path $tempBase 'update-package.zip'
         [IO.Compression.ZipFile]::CreateFromDirectory($pkgSrc, $updZip)
+        Mark-Phase 'upd-probe'
         $probeStage = Join-Path $tempBase 'probe-stage'
         if (-not (Test-UpdateStagingRoot (Expand-UpdateStagingZip $updZip $probeStage))) { throw 'staging validation rejected valid package' }
         $updZipSha = Get-FileSha256 $updZip
+        Mark-Phase 'upd-install'
         $updInstall = Install-UpdateFromZip $updZip $updRoot $updState 'Core 7' 'cyberpunk-rdna2-core-8' $updZipSha
         if (@($updInstall.Installed).Count -lt 4) { throw 'update install count' }
         if ([IO.File]::ReadAllText((Join-Path $updRoot 'victory-amd.exe')) -ne 'new-exe') { throw 'update install exe' }
@@ -2203,12 +2207,14 @@ function Invoke-SelfTest {
         if (Test-Path -LiteralPath ([string]$updInstall.StagingDir)) { throw 'staging not cleaned after install' }
         if (-not (Compare-PathHash (Join-Path $pkgSrc 'victory-amd.exe') (Join-Path $updRoot 'victory-amd.exe'))) { throw 'hash compare equal' }
         if (Compare-PathHash (Join-Path $pkgSrc 'victory-amd.exe') (Join-Path $updRoot 'build-info.json')) { throw 'hash compare different' }
+        Mark-Phase 'upd-shafail'
         $shaFailed = $false
         try { $null = Install-UpdateFromZip $updZip $updRoot $updState 'Core 8' 'cyberpunk-rdna2-core-8' ('0' * 64) } catch { $shaFailed = $true }
         if (-not $shaFailed) { throw 'update sha mismatch not rejected' }
         $tagFailed = $false
         try { $null = Install-UpdateFromZip $updZip $updRoot $updState 'Core 8' 'cyberpunk-rdna2-core-99' $updZipSha } catch { $tagFailed = $true }
         if (-not $tagFailed) { throw 'update tag mismatch not rejected' }
+        Mark-Phase 'upd-unsafe'
         $unsafeZip = Join-Path $tempBase 'unsafe-update.zip'
         Ensure-ZipTypes
         $uz = [IO.Compression.ZipFile]::Open($unsafeZip, [IO.Compression.ZipArchiveMode]::Create)
@@ -2220,6 +2226,7 @@ function Invoke-SelfTest {
         $unsafeBlocked = $false
         try { $null = Expand-UpdateStagingZip $unsafeZip (Join-Path $tempBase 'unsafe-stage') } catch { $unsafeBlocked = $true }
         if (-not $unsafeBlocked) { throw 'unsafe zip entry accepted' }
+        Mark-Phase 'upd-bootstrap'
         $bootRoot = Join-Path $tempBase 'bootstrap-root'
         $bootState = Join-Path $tempBase 'bootstrap-state'
         New-Item -ItemType Directory -Force -Path $bootRoot | Out-Null
@@ -2228,6 +2235,7 @@ function Invoke-SelfTest {
         if ([IO.File]::ReadAllText((Join-Path $bootRoot 'victory-amd.exe')) -ne 'new-exe') { throw 'bootstrap install exe' }
         if (-not (Test-Path -LiteralPath (Join-Path $bootRoot 'cyberpunk-rdna2-launcher.ps1') -PathType Leaf)) { throw 'bootstrap install launcher' }
         if (-not (Test-Path -LiteralPath $bootInstall.PreUpdateDir -PathType Container)) { throw 'bootstrap pre-update dir' }
+        Mark-Phase 'upd-rollback'
         $rbRoot = Join-Path $tempBase 'update-rollback-root'
         New-Item -ItemType Directory -Force -Path (Join-Path $rbRoot 'scripts') | Out-Null
         [IO.File]::WriteAllText((Join-Path $rbRoot 'victory-amd.exe'), 'old2-exe', [Text.Encoding]::ASCII)
@@ -2245,6 +2253,7 @@ function Invoke-SelfTest {
         if (Test-Path -LiteralPath (Join-Path $rbRoot 'launcher')) { throw 'update rollback left new launcher dir' }
         if (Test-Path -LiteralPath (Join-Path $rbRoot 'release-info.json')) { throw 'update rollback left new release-info' }
 
+        Mark-Phase 'upd-config'
         if ((Normalize-AutoBackupDays '1') -ne 1 -or (Normalize-AutoBackupDays '7') -ne 7 -or (Normalize-AutoBackupDays '5') -ne 3 -or (Normalize-AutoBackupDays 'bad') -ne 3) { throw 'auto backup days normalization' }
         $cfgDefault = Read-LauncherConfig
         if ([int]$cfgDefault.autoBackupDays -ne 3) { throw 'auto backup default config' }

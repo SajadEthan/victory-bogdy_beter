@@ -11,13 +11,13 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
+  planes-a:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Dump plane and shader sources from the published source archive
+      - name: planes.rs lines 1-400
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -26,21 +26,11 @@ jobs:
           $dest = Join-Path $work 'x'
           New-Item -ItemType Directory -Force $work, $dest | Out-Null
           gh release download cyberpunk-rdna2-core-12 --pattern 'cyberpunk-rdna2-source-v3.1.1-core12.zip' --dir $work --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'source download failed' }
           $zip = Join-Path $work 'cyberpunk-rdna2-source-v3.1.1-core12.zip'
           Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
-          Write-Host '===SOURCE_MATCHES==='
-          Get-ChildItem -LiteralPath $dest -Recurse -File |
-            Where-Object { $_.Name -match 'plane|\.hlsl$|\.hlsli$|build\.rs$' -and $_.FullName -notmatch '\\target\\' } |
-            ForEach-Object { Write-Host ($_.FullName.Substring($dest.Length + 1) + ' ' + $_.Length) }
-          Write-Host '===BUILD_RS_DXC==='
-          Get-ChildItem -LiteralPath $dest -Recurse -Filter 'build.rs' -File |
-            Where-Object { $_.FullName -notmatch '\\target\\' } |
-            ForEach-Object {
-              Write-Host ('--- ' + $_.FullName.Substring($dest.Length + 1))
-              Get-Content -LiteralPath $_.FullName | Where-Object { $_ -match 'dxc|hlsl|shader|compile|planes|overlay' } | Select-Object -First 60
-            }
-          Write-Host '===PLANES_RS_BEGIN==='
           $planes = Join-Path $dest 'crates\bogdy-gpu\src\planes.rs'
-          if (Test-Path -LiteralPath $planes) { Get-Content -LiteralPath $planes -Raw } else { Write-Host 'planes.rs not found' }
-          Write-Host '===PLANES_RS_END==='
+          $lines = @(Get-Content -LiteralPath $planes)
+          Write-Host ('===PLANES_LINES=' + $lines.Count + '===')
+          Write-Host '===PLANES_A_BEGIN==='
+          $lines[0..([Math]::Min(399, $lines.Count - 1))] | ForEach-Object { Write-Host $_ }
+          Write-Host '===PLANES_A_END==='

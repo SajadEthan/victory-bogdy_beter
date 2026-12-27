@@ -38,8 +38,21 @@ jobs:
           Write-Host ("XAML_COUNT=" + $xamls.Count)
           foreach ($x in $xamls) {
             $lines = @(Get-Content -LiteralPath $x.FullName)
-            Write-Host ("=== XAML " + $x.FullName.Substring($stage.Length) + " lines=" + $lines.Count + " ===")
-            $to = [Math]::Min($lines.Count - 1, 69)
-            for ($i = 0; $i -le $to; $i++) { Write-Host (([string]($i + 1)).PadLeft(4) + ': ' + $lines[$i]) }
-            Write-Host '=== XAML_END ==='
+            Write-Host ("=== SCAN " + $x.FullName.Substring($stage.Length) + " lines=" + $lines.Count + " ===")
+            for ($i = 0; $i -lt $lines.Count; $i++) {
+              if ($lines[$i] -match 'TargetName|Transform|Scale|Rotate|Translate|Skew') {
+                Write-Host (([string]($i + 1)).PadLeft(4) + ': ' + $lines[$i].Trim())
+              }
+            }
+            Write-Host '=== SCAN_END ==='
+            try {
+              Add-Type -AssemblyName PresentationFramework
+              Add-Type -AssemblyName PresentationCore
+              Add-Type -AssemblyName WindowsBase
+              $w = [Windows.Markup.XamlReader]::Parse(([IO.File]::ReadAllText($x.FullName)))
+              Write-Host 'PARSE_OK'
+            } catch {
+              Write-Host ('PARSE_FAIL: ' + $_.Exception.Message)
+              if ($_.Exception.InnerException) { Write-Host ('INNER: ' + $_.Exception.InnerException.Message) }
+            }
           }

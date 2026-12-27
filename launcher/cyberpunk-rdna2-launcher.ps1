@@ -1847,7 +1847,7 @@ function Invoke-SelfTest {
             foreach ($line in @(Get-Content -LiteralPath $file -TotalCount 80)) {
                 if ($line -match '^# VICTORY-SCRIPT-SET: (\S+)\s*$') { $setLine = $Matches[1]; break }
             }
-            if (-not $setLine) { throw "scripts\$name: script-set line missing" }
+            if (-not $setLine) { throw "scripts\${name}: script-set line missing" }
             $scriptSets[$name] = $setLine
         }
         if (@($scriptSets.Values | Sort-Object -Unique).Count -ne 1) { throw 'start scripts have mixed script-set versions' }

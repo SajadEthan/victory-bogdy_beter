@@ -1363,7 +1363,9 @@ function Expand-UpdateStagingZip([string]$ZipPath, [string]$StagingDir) {
     $rootFull = [IO.Path]::GetFullPath($StagingDir).TrimEnd('\') + '\'
     $zip = $null
     try {
+        Write-Host '[selftest] expand: open-read begin'
         $zip = [IO.Compression.ZipFile]::OpenRead($ZipPath)
+        Write-Host ('[selftest] expand: open-read ok, entries=' + [string]$zip.Entries.Count)
         $count = 0
         foreach ($entry in $zip.Entries) {
             $name = $entry.FullName.Replace('\', '/')
@@ -1381,6 +1383,7 @@ function Expand-UpdateStagingZip([string]$ZipPath, [string]$StagingDir) {
             try { $in.CopyTo($out) } finally { $out.Dispose(); $in.Dispose() }
             $count++
         }
+        Write-Host ('[selftest] expand: extracted=' + [string]$count)
         if ($count -eq 0) { throw 'Update package is empty.' }
     } finally {
         if ($zip) { $zip.Dispose() }

@@ -430,6 +430,7 @@ $script:SettingDefs = @(
     @{ Key = 'frame_rate'; Section = 'quality'; Label = 'frame_rate'; Desc = 'desc_frame_rate'; Choices = @('default', '20', '30', '40', '60', '120', 'unlimited') },
     @{ Key = 'fps_mode'; Section = 'quality'; Label = 'fps_mode'; Desc = 'desc_fps_mode'; Choices = @('default', 'off', 'on', 'max') },
     @{ Key = 'exposure'; Section = 'quality'; Label = 'exposure'; Desc = 'desc_exposure'; Choices = $script:ChoiceExposure },
+    @{ Key = 'color_grade'; Section = 'quality'; Label = 'color_grade'; Desc = 'desc_color_grade'; Choices = @('default', 'off', 'vivid', 'neon', 'cinematic', 'cool', 'warm') },
     @{ Key = 'vram_target'; Section = 'quality'; Label = 'vram_target'; Desc = 'desc_vram_target'; Choices = @('default', '60%', '70%', '75%', '80%', '85%', '88%', '90%', '95%') },
     @{ Key = 'mip_bias'; Section = 'quality'; Label = 'mip_bias'; Desc = 'desc_mip_bias'; Choices = @('default', 'off', 'auto-soft', 'auto') },
     @{ Key = 'mip_bias_static'; Section = 'quality'; Label = 'mip_bias_static'; Desc = 'desc_mip_bias_static'; Choices = @('default', 'off', '-0.25', '-0.5', '-0.75', '-1') },
@@ -645,6 +646,11 @@ function Get-ChoiceLabelKey([string]$Value) {
         'amber' { return 'value_amber' }
         'magenta' { return 'value_magenta' }
         'white' { return 'value_white' }
+        'vivid' { return 'value_vivid' }
+        'neon' { return 'value_neon' }
+        'cinematic' { return 'value_cinematic' }
+        'cool' { return 'value_cool' }
+        'warm' { return 'value_warm' }
     }
     return $null
 }
@@ -1915,7 +1921,7 @@ function Invoke-SelfTest {
             if ($seenKeys.ContainsKey([string]$def.Key)) { throw "duplicate setting row: $($def.Key)" }
             $seenKeys[[string]$def.Key] = $true
         }
-        foreach ($key in @('rdna2_quality', 'shadow_alpha_shadow_quality', 'ped_max_texture_quality', 'water_reflection_ssr', 'water_reflection_res_x', 'tex_lod_scale_buildings', 'texture_streaming_quality', 'imposter_quality', 'resolution', 'fps_mode', 'texture_preset', 'vram_target')) {
+        foreach ($key in @('rdna2_quality', 'shadow_alpha_shadow_quality', 'ped_max_texture_quality', 'water_reflection_ssr', 'water_reflection_res_x', 'tex_lod_scale_buildings', 'texture_streaming_quality', 'imposter_quality', 'resolution', 'fps_mode', 'texture_preset', 'vram_target', 'color_grade')) {
             if (-not $seenKeys.ContainsKey($key)) { throw "missing setting row: $key" }
         }
         foreach ($name in $script:Presets.Keys) {

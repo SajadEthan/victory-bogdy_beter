@@ -36,11 +36,15 @@ if (-not (Test-Path -LiteralPath (Join-Path $package 'victory-amd.exe'))) {
 }
 if (-not (Test-Path -LiteralPath (Join-Path $package 'victory-amd.exe') -PathType Leaf)) { throw 'victory-amd.exe missing in the published package.' }
 
-# Start-script overlay: native shader auto-prepare before every play.
+# Start-script overlay: native shader auto-prepare before every play, plus the switch list and the shipped
+# default settings with the colour grade row.
 $scriptsDst = Join-Path $package 'scripts'
 if (-not (Test-Path -LiteralPath $scriptsDst -PathType Container)) { throw 'The package has no scripts folder.' }
-foreach ($script in 'PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1') {
-    Copy-Item -LiteralPath (Join-Path (Join-Path $RepoRoot 'scripts') $script) -Destination (Join-Path $scriptsDst $script) -Force
+foreach ($script in 'PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1', 'engine-switches.txt', 'default-settings.ini') {
+    $from = Join-Path (Join-Path $RepoRoot 'scripts') $script
+    if (Test-Path -LiteralPath $from -PathType Leaf) {
+        Copy-Item -LiteralPath $from -Destination (Join-Path $scriptsDst $script) -Force
+    }
 }
 
 # Launcher script, strings and compiled stub.

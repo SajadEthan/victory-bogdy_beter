@@ -200,7 +200,7 @@ mod texlevels;
 mod texture;
 mod titleviews;
 mod planes;
-pub use planes::exposure_status;
+pub use planes::{colour_grade_status, exposure_status};
 mod stall;
 #[cfg(feature = "diagnostics")]
 pub use stall::ticks;

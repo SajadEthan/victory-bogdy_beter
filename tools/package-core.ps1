@@ -31,6 +31,7 @@ $parts = @(
     "victory-bogdy-$version-windows-x64-x86-64-v3.zip.004"
 )
 $baseZip = Join-Path $work 'base.zip'
+$baseOk = $true
 $out = [IO.File]::Create($baseZip)
 try {
     foreach ($name in $parts) {
@@ -39,7 +40,7 @@ try {
         Write-Host "Downloading $url"
         $downloaded = $false
         $lastError = $null
-        for ($attempt = 1; $attempt -le 4 -and -not $downloaded; $attempt++) {
+        for ($attempt = 1; $attempt -le 2 -and -not $downloaded; $attempt++) {
             try {
                 Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing -TimeoutSec 300
                 if (Test-Path -LiteralPath $path -PathType Leaf) { $downloaded = $true }
@@ -50,7 +51,9 @@ try {
             }
         }
         if (-not $downloaded) {
-            throw ("Failed to download " + $url + ": " + $lastError.Exception.Message)
+            Write-Host ("Failed to download " + $url + ": " + $lastError.Exception.Message)
+            $baseOk = $false
+            break
         }
         $in = [IO.File]::OpenRead($path)
         try { $in.CopyTo($out) } finally { $in.Dispose() }
@@ -58,6 +61,28 @@ try {
     }
 } finally {
     $out.Dispose()
+}
+if ($baseOk) {
+    # The upstream host redirects everything to a web page when it is down; a ZIP starts with PK.
+    $probe = [IO.File]::OpenRead($baseZip)
+    try {
+        $magic = New-Object byte[] 4
+        $read = $probe.Read($magic, 0, 4)
+    } finally { $probe.Dispose() }
+    if ($read -lt 4 -or $magic[0] -ne 0x50 -or $magic[1] -ne 0x4B) {
+        Write-Host 'The upstream download did not return a ZIP archive.'
+        $baseOk = $false
+    }
+}
+if (-not $baseOk) {
+    # Upstream host unreachable: repack from the published package, which already carries the runtime DLLs,
+    # scripts, menu and game layout; only the engine binary, the shaders and the overlays are replaced below.
+    Remove-Item -LiteralPath $baseZip -Force -ErrorAction SilentlyContinue
+    Write-Host "Upstream host unavailable; using the published $zipName from release $tag."
+    & gh release download $tag --pattern $zipName --dir $work --clobber
+    if ($LASTEXITCODE -ne 0) { throw 'Failed to download the published base package.' }
+    $baseZip = Join-Path $work $zipName
+    if (-not (Test-Path -LiteralPath $baseZip -PathType Leaf)) { throw "Missing $baseZip" }
 }
 
 $package = Join-Path $work 'package'
@@ -77,11 +102,17 @@ foreach ($set in 'shader-replace', 'shader-replace-amd') {
 }
 
 # cyberpunk-rdna2 start-script overlay: native shader auto-prepare before every play (PLAY/PREPARE/ENV share one
-# cache fingerprint, auto-prepare.json in the shader cache folder). The rest of the official scripts stay as shipped.
+# cache fingerprint, auto-prepare.json in the shader cache folder), plus the switch list and the shipped default
+# settings with the colour grade row. The rest of the official scripts stay as shipped.
 $scriptsDst = Join-Path $package 'scripts'
 if (-not (Test-Path -LiteralPath $scriptsDst -PathType Container)) { throw 'The base package has no scripts folder.' }
-foreach ($script in 'PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1') {
-    Copy-Item -LiteralPath (Join-Path (Join-Path $RepoRoot 'scripts') $script) -Destination (Join-Path $scriptsDst $script) -Force
+foreach ($script in 'PLAY_AMD.ps1', 'PREPARE_AMD.ps1', 'ENV_AMD.ps1', 'engine-switches.txt', 'default-settings.ini') {
+    $from = Join-Path (Join-Path $RepoRoot 'scripts') $script
+    if (Test-Path -LiteralPath $from -PathType Leaf) {
+        Copy-Item -LiteralPath $from -Destination (Join-Path $scriptsDst $script) -Force
+    } elseif ($script -notlike '*.txt' -and $script -ne 'default-settings.ini') {
+        throw "Missing overlay script: $from"
+    }
 }
 
 $docs = Join-Path $RepoRoot 'docs'

@@ -11,6 +11,8 @@ on:
       - 'scripts/PLAY_AMD.ps1'
       - 'scripts/PREPARE_AMD.ps1'
       - 'scripts/ENV_AMD.ps1'
+      - 'scripts/engine-switches.txt'
+      - 'scripts/default-settings.ini'
       - 'launcher/**'
       - 'tools/repack-core.ps1'
       - 'docs/**'

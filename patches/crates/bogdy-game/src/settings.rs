@@ -128,6 +128,8 @@ pub enum Switch {
     WeatherFix,
     /// The finished picture's exposure offset in EV (`bogdy_gpu::planes`).
     Exposure,
+    /// The finished picture's colour grade (cyberpunk-rdna2, `bogdy_gpu::planes`).
+    ColourGrade,
     /// VIctory Bogdy's Discord Rich Presence (`bogdy_hle::discord`), on by default.
     DiscordPresence,
     /// The intro videos skipped (`bogdy_hle::modules::bink`), read when each video opens.
@@ -656,6 +658,7 @@ impl Switch {
             Switch::DsStrengthRight => "BOGDY_DS_TRIGGER_STRENGTH_R",
             Switch::WeatherFix => "BOGDY_WEATHER_FIX",
             Switch::Exposure => "BOGDY_EXPOSURE",
+            Switch::ColourGrade => "BOGDY_COLOR_GRADE",
             Switch::DiscordPresence => "VICTORY_DISCORD_PRESENCE",
             Switch::SkipIntro => "VICTORY_SKIP_INTRO",
             Switch::Ultrawide => "BOGDY_ULTRAWIDE",
@@ -889,6 +892,7 @@ impl Target {
             Target::Switch(Switch::PresetPs5) => Some("off"),
             Target::Switch(Switch::DiscordPresence | Switch::StartPicture) => Some("on"),
             Target::Switch(Switch::Exposure) => Some("0.0"),
+            Target::Switch(Switch::ColourGrade) => Some("off"),
             Target::Switch(Switch::FpsMode) => Some("off"),
             Target::Switch(Switch::MipBias) => Some("auto-soft"),
             Target::Switch(Switch::MipBiasStatic) => Some("-0.5"),
@@ -1770,6 +1774,24 @@ pub const SETTINGS: &[Setting] = &[
         ],
         when: When::Now,
         env: Some("BOGDY_EXPOSURE"),
+    },
+    // cyberpunk-rdna2: a colour grade over the finished picture (the layer's present draw, like exposure).
+    Setting {
+        key: "color_grade",
+        page: Page::Picture,
+        label: "Colour grade",
+        about: "A colour grade over the finished picture, live. Off (default) is the title's own colour; vivid is punchy and natural, neon is strong saturation for night city, cinematic is a film curve with warm highlights, cool is crisp and cooler, warm is sunset-warm.",
+        target: Target::Switch(Switch::ColourGrade),
+        choices: &[
+            c("off", 0.0),
+            c("vivid", 1.0),
+            c("neon", 2.0),
+            c("cinematic", 3.0),
+            c("cool", 4.0),
+            c("warm", 5.0),
+        ],
+        when: When::Now,
+        env: Some("BOGDY_COLOR_GRADE"),
     },
     // V3.0: an image preset over the rows the player leaves at default.
     Setting {

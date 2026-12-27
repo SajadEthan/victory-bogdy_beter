@@ -989,6 +989,7 @@ fn ours_status(target: Target) -> String {
             bogdy_gpu::fsr::version().map_or_else(String::new, |v| bogdy_core::i18n::format("status.fsr_running", &[&v]))
         }
         Target::Switch(Switch::Exposure) => bogdy_gpu::exposure_status(),
+        Target::Switch(Switch::ColourGrade) => bogdy_gpu::colour_grade_status(),
         Target::Switch(Switch::DiscordPresence) => crate::discord::status(),
         Target::Switch(Switch::PadButton(n)) => {
             use crate::modules::gameinput::padmap::{self, Origin};

@@ -48,6 +48,8 @@ jobs:
 
       - name: Clone upstream engine 3.1.1
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $cloned = $false
           for ($attempt = 1; $attempt -le 6 -and -not $cloned; $attempt++) {
@@ -60,7 +62,32 @@ jobs:
               Start-Sleep -Seconds (15 * $attempt)
             }
           }
-          if (-not $cloned) { throw 'Failed to clone upstream engine repository.' }
+          if (-not $cloned) {
+            # The upstream host is unreachable: start from the published patched source archive instead
+            # (the overlay in patches/ and this repository's patch script are applied on top of it below).
+            Write-Host 'Upstream host unreachable; using the published patched source archive.'
+            $sourceZipName = 'cyberpunk-rdna2-source-v3.1.1-core12.zip'
+            $work = Join-Path $env:RUNNER_TEMP 'cyberpunk-rdna2-upstream'
+            if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+            New-Item -ItemType Directory -Force $work | Out-Null
+            gh release download cyberpunk-rdna2-core-12 --pattern $sourceZipName --dir $work --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to download the published source archive.' }
+            $sourceZip = Join-Path $work $sourceZipName
+            if (-not (Test-Path -LiteralPath $sourceZip -PathType Leaf)) { throw "Missing $sourceZip" }
+            if (Test-Path -LiteralPath upstream) { Remove-Item -LiteralPath upstream -Recurse -Force }
+            New-Item -ItemType Directory -Force upstream | Out-Null
+            Expand-Archive -LiteralPath $sourceZip -DestinationPath upstream -Force
+            if (-not (Test-Path -LiteralPath (Join-Path 'upstream' 'Cargo.toml'))) { throw 'The source archive has no Cargo.toml.' }
+            Push-Location upstream
+            try {
+              git init
+              git config user.email 'ci@cyberpunk-rdna2.local'
+              git config user.name 'cyberpunk-rdna2'
+              git add -A
+              git commit -m 'upstream 3.1.1 from the published patched source archive'
+            } finally { Pop-Location }
+            $cloned = $true
+          }
           git -C upstream log -1 --oneline
 
       - name: Apply cyberpunk-rdna2 source overlay and draw assets
@@ -132,6 +159,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-gpu --lib rt::lite_tests
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test -p bogdy-gpu --lib planes::
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-game --lib settings::
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cargo test -p bogdy-game --lib preset_ps5::
@@ -155,6 +184,8 @@ jobs:
 
       - name: Package installable build
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pwsh -NoProfile -File tools\package-core.ps1 -Upstream (Resolve-Path upstream) -RepoRoot (Get-Location) -Dist (Join-Path (Get-Location) 'dist')
 

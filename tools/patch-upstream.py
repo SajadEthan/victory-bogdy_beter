@@ -19,19 +19,27 @@ import sys
 def substitute(path: pathlib.Path, pattern: str, replacement: str, what: str) -> None:
     text = path.read_text(encoding="utf-8")
     updated, count = re.subn(pattern, replacement, text, count=1, flags=re.DOTALL)
-    if count != 1:
-        raise SystemExit(f"{path}: expected one {what}, found {count}")
-    path.write_text(updated, encoding="utf-8")
-    print(f"patched {path}: {what}")
+    if count == 1:
+        path.write_text(updated, encoding="utf-8")
+        print(f"patched {path}: {what}")
+        return
+    if replacement in text:
+        print(f"already applied {path}: {what}")
+        return
+    raise SystemExit(f"{path}: expected one {what}, found {count}")
 
 
 def replace_once(path: pathlib.Path, old: str, new: str, what: str) -> None:
     text = path.read_text(encoding="utf-8")
     count = text.count(old)
-    if count != 1:
-        raise SystemExit(f"{path}: expected one {what}, found {count}")
-    path.write_text(text.replace(old, new, 1), encoding="utf-8")
-    print(f"patched {path}: {what}")
+    if count == 1:
+        path.write_text(text.replace(old, new, 1), encoding="utf-8")
+        print(f"patched {path}: {what}")
+        return
+    if count == 0 and new in text:
+        print(f"already applied {path}: {what}")
+        return
+    raise SystemExit(f"{path}: expected one {what}, found {count}")
 
 
 def main() -> None:
@@ -754,6 +762,261 @@ def main() -> None:
         "    }\n"
         "}",
         "vector size test",
+    )
+
+    # ---- cyberpunk-rdna2: colour grade of the finished picture (BOGDY_COLOR_GRADE, the F10 row color_grade) ----
+    # `planes.rs` draws the first (scene) plane at present; an exposure offset already takes that path
+    # (`exposure_active`). A colour grade rides the same draw: its presets (saturation, contrast, white balance,
+    # vibrance) are computed in `colour_grade()` and passed as root constants (the root signature's 32-bit block
+    # grows from 3 to 7 dwords; overlays keep neutral values, the flag `flags & 4` marks a graded plane).
+    planes = gpu / "planes.rs"
+    replace_once(
+        planes,
+        "cbuffer Params : register(b0) {\n"
+        "    float paper_white_nits;\n"
+        "    uint flags;\n"
+        "    float exposure_mul;\n"
+        "};",
+        "cbuffer Params : register(b0) {\n"
+        "    float paper_white_nits;\n"
+        "    uint flags;\n"
+        "    float exposure_mul;\n"
+        "    float grade_sat;\n"
+        "    float grade_con;\n"
+        "    float grade_temp;\n"
+        "    float grade_vib;\n"
+        "};",
+        "planes grade constants",
+    )
+    replace_once(
+        planes,
+        "    return min(lin, SHOULDER_KNEE) + over / (1.0 + (s - 1.0) * t);\n"
+        "}\n"
+        "float4 texel(Corner c) : SV_Target {",
+        "    return min(lin, SHOULDER_KNEE) + over / (1.0 + (s - 1.0) * t);\n"
+        "}\n"
+        "// Colour grade of the finished picture (cyberpunk-rdna2, `BOGDY_COLOR_GRADE`): white balance\n"
+        "// (temperature: above 0 warmer, below 0 cooler), vibrance and saturation, and contrast around\n"
+        "// mid grey; on linear light, before the shoulder and the encode.\n"
+        "float3 colour_grade(float3 lin) {\n"
+        "    lin *= float3(1.0 + 0.5 * grade_temp, 1.0, 1.0 - 0.5 * grade_temp);\n"
+        "    float luma = dot(lin, float3(0.2126, 0.7152, 0.0722));\n"
+        "    float mx = max(lin.r, max(lin.g, lin.b));\n"
+        "    float mn = min(lin.r, min(lin.g, lin.b));\n"
+        "    float sat = (mx - mn) / max(mx, 1e-4);\n"
+        "    float sat_mul = grade_sat * (1.0 + grade_vib * (1.0 - sat));\n"
+        "    lin = max(lerp(float3(luma, luma, luma), lin, sat_mul), 0.0);\n"
+        "    lin = pow(max(lin, 0.0) / 0.18, float3(grade_con, grade_con, grade_con)) * 0.18;\n"
+        "    return lin;\n"
+        "}\n"
+        "float4 texel(Corner c) : SV_Target {",
+        "planes colour grade shader",
+    )
+    replace_once(
+        planes,
+        "    // The first plane with an exposure offset (`BOGDY_EXPOSURE`).\n"
+        "    if (exposure_mul != 1.0) {\n"
+        "        if ((flags & 1u) != 0u) {\n"
+        "            col.rgb = linear_to_pq(pq_to_linear(col.rgb) * exposure_mul);\n"
+        "        } else {\n"
+        "            float3 lin = min(pow(max(col.rgb, 0.0), 2.2) * exposure_mul, max(exposure_mul, 1.0));\n"
+        "            col.rgb = pow(saturate(shoulder(lin, exposure_mul)), 1.0 / 2.2);\n"
+        "        }\n"
+        "    }\n"
+        "    return col;\n"
+        "}\n",
+        "    // The first plane with an exposure offset (`BOGDY_EXPOSURE`) or a colour grade\n"
+        "    // (`BOGDY_COLOR_GRADE`, flags & 4: the layer grades the scene plane, never an overlay).\n"
+        "    bool graded = (flags & 4u) != 0u;\n"
+        "    if (exposure_mul != 1.0 || graded) {\n"
+        "        if ((flags & 1u) != 0u) {\n"
+        "            float3 lin = pq_to_linear(col.rgb) * exposure_mul;\n"
+        "            if (graded) {\n"
+        "                lin = colour_grade(lin);\n"
+        "            }\n"
+        "            col.rgb = linear_to_pq(max(lin, 0.0));\n"
+        "        } else {\n"
+        "            float3 lin = min(pow(max(col.rgb, 0.0), 2.2) * exposure_mul, max(exposure_mul, 1.0));\n"
+        "            if (graded) {\n"
+        "                lin = colour_grade(lin);\n"
+        "            }\n"
+        "            col.rgb = pow(saturate(shoulder(lin, exposure_mul)), 1.0 / 2.2);\n"
+        "        }\n"
+        "    }\n"
+        "    return col;\n"
+        "}\n",
+        "planes colour grade in the present shader",
+    )
+    replace_once(
+        planes,
+        "/// The F10 row's status: the offset and its factor while one is active.\n"
+        "pub fn exposure_status() -> String {\n"
+        "    let ev = exposure_ev();\n"
+        "    if ev.abs() <= 1e-4 {\n"
+        "        String::new()\n"
+        "    } else {\n"
+        "        bogdy_core::i18n::format(\"status.exposure\", &[&format_args!(\"{ev:+.2}\"), &format_args!(\"{:.2}\", ev.exp2())])\n"
+        "    }\n"
+        "}",
+        "/// The F10 row's status: the offset and its factor while one is active.\n"
+        "pub fn exposure_status() -> String {\n"
+        "    let ev = exposure_ev();\n"
+        "    if ev.abs() <= 1e-4 {\n"
+        "        String::new()\n"
+        "    } else {\n"
+        "        bogdy_core::i18n::format(\"status.exposure\", &[&format_args!(\"{ev:+.2}\"), &format_args!(\"{:.2}\", ev.exp2())])\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "/// The colour grade of the finished picture (cyberpunk-rdna2: `BOGDY_COLOR_GRADE`, the F10 row\n"
+        "/// `color_grade`): saturation, contrast, white balance (temperature) and vibrance.\n"
+        "#[derive(Clone, Copy, Debug, PartialEq)]\n"
+        "pub struct ColourGrade {\n"
+        "    pub active: bool,\n"
+        "    pub saturation: f32,\n"
+        "    pub contrast: f32,\n"
+        "    pub temperature: f32,\n"
+        "    pub vibrance: f32,\n"
+        "}\n"
+        "\n"
+        "impl ColourGrade {\n"
+        "    pub const OFF: ColourGrade = ColourGrade { active: false, saturation: 1.0, contrast: 1.0, temperature: 0.0, vibrance: 0.0 };\n"
+        "}\n"
+        "\n"
+        "/// `BOGDY_COLOR_GRADE`'s text as a grade; `off`, unset or an unknown name: none, the picture the\n"
+        "/// title makes.\n"
+        "pub fn parse_colour_grade(text: Option<&str>) -> ColourGrade {\n"
+        "    let Some(t) = text else { return ColourGrade::OFF };\n"
+        "    match t.trim().to_ascii_lowercase().as_str() {\n"
+        "        \"vivid\" => ColourGrade { active: true, saturation: 1.28, contrast: 1.08, temperature: 0.06, vibrance: 0.25 },\n"
+        "        \"neon\" => ColourGrade { active: true, saturation: 1.45, contrast: 1.14, temperature: 0.12, vibrance: 0.45 },\n"
+        "        \"cinematic\" | \"film\" => ColourGrade { active: true, saturation: 1.12, contrast: 1.16, temperature: 0.16, vibrance: 0.18 },\n"
+        "        \"cool\" => ColourGrade { active: true, saturation: 0.94, contrast: 1.10, temperature: -0.18, vibrance: 0.12 },\n"
+        "        \"warm\" => ColourGrade { active: true, saturation: 1.16, contrast: 1.06, temperature: 0.24, vibrance: 0.20 },\n"
+        "        _ => ColourGrade::OFF,\n"
+        "    }\n"
+        "}\n"
+        "\n"
+        "/// The grade asked for this frame.\n"
+        "pub fn colour_grade() -> ColourGrade {\n"
+        "    parse_colour_grade(bogdy_core::switches::var(\"BOGDY_COLOR_GRADE\").as_deref())\n"
+        "}\n"
+        "\n"
+        "/// Whether a grade other than off is asked for: the first plane is then drawn through here\n"
+        "/// instead of copied, as with an exposure offset.\n"
+        "pub(crate) fn colour_grade_active() -> bool {\n"
+        "    colour_grade().active\n"
+        "}\n"
+        "\n"
+        "/// The F10 row's status: empty (the chosen preset shows in the row itself).\n"
+        "pub fn colour_grade_status() -> String {\n"
+        "    String::new()\n"
+        "}",
+        "planes colour grade presets and readers",
+    )
+    replace_once(
+        planes,
+        "                        ShaderRegister: 0,\n"
+        "                        RegisterSpace: 0,\n"
+        "                        Num32BitValues: 3,\n",
+        "                        ShaderRegister: 0,\n"
+        "                        RegisterSpace: 0,\n"
+        "                        Num32BitValues: 7,\n",
+        "planes root constants for the grade",
+    )
+    replace_once(
+        planes,
+        "        let hdr = crate::hdr::hdr_active();\n"
+        "        let flags: u32 = if hdr && blend { 2 } else if hdr { 1 } else { 0 };\n"
+        "        let exposure_mul = if blend { 1.0f32 } else { exposure_ev().exp2() };\n"
+        "        let constants = [crate::hdr::paper_white().to_bits(), flags, exposure_mul.to_bits()];\n",
+        "        let hdr = crate::hdr::hdr_active();\n"
+        "        let grade = if blend { ColourGrade::OFF } else { colour_grade() };\n"
+        "        let mut flags: u32 = if hdr && blend { 2 } else if hdr { 1 } else { 0 };\n"
+        "        if grade.active {\n"
+        "            flags |= 4;\n"
+        "        }\n"
+        "        let exposure_mul = if blend { 1.0f32 } else { exposure_ev().exp2() };\n"
+        "        let constants = [\n"
+        "            crate::hdr::paper_white().to_bits(),\n"
+        "            flags,\n"
+        "            exposure_mul.to_bits(),\n"
+        "            grade.saturation.to_bits(),\n"
+        "            grade.contrast.to_bits(),\n"
+        "            grade.temperature.to_bits(),\n"
+        "            grade.vibrance.to_bits(),\n"
+        "        ];\n",
+        "planes grade constants at the draw",
+    )
+    replace_once(
+        planes,
+        "mod tests {\n"
+        "    use super::{SOURCE, parse_exposure, shoulder};\n",
+        "mod tests {\n"
+        "    use super::{SOURCE, parse_colour_grade, parse_exposure, shoulder};\n",
+        "planes tests import",
+    )
+    replace_once(
+        planes,
+        "    #[test]\n"
+        "    fn should_clamp_and_parse_exposure_when_given_text() {\n"
+        "        assert_eq!(parse_exposure(None), 0.0);\n"
+        "        assert_eq!(parse_exposure(Some(\"0.5\")), 0.5);\n"
+        "        assert_eq!(parse_exposure(Some(\"-1.0 EV\")), -1.0);\n"
+        "        assert_eq!(parse_exposure(Some(\"+9\")), 2.0);\n"
+        "        assert_eq!(parse_exposure(Some(\"off\")), 0.0);\n"
+        "    }\n"
+        "}\n",
+        "    #[test]\n"
+        "    fn should_clamp_and_parse_exposure_when_given_text() {\n"
+        "        assert_eq!(parse_exposure(None), 0.0);\n"
+        "        assert_eq!(parse_exposure(Some(\"0.5\")), 0.5);\n"
+        "        assert_eq!(parse_exposure(Some(\"-1.0 EV\")), -1.0);\n"
+        "        assert_eq!(parse_exposure(Some(\"+9\")), 2.0);\n"
+        "        assert_eq!(parse_exposure(Some(\"off\")), 0.0);\n"
+        "    }\n"
+        "\n"
+        "    #[test]\n"
+        "    fn should_parse_colour_grade_presets() {\n"
+        "        assert!(SOURCE.contains(\"float3 colour_grade(\"));\n"
+        "        assert!(!parse_colour_grade(None).active);\n"
+        "        assert!(!parse_colour_grade(Some(\"off\")).active);\n"
+        "        assert!(!parse_colour_grade(Some(\"nonsense\")).active);\n"
+        "        let neon = parse_colour_grade(Some(\" Neon \"));\n"
+        "        assert!(neon.active && neon.saturation > 1.3 && neon.contrast > 1.1 && neon.vibrance > 0.3);\n"
+        "        let vivid = parse_colour_grade(Some(\"vivid\"));\n"
+        "        assert!(vivid.active && vivid.saturation > 1.0 && vivid.contrast > 1.0);\n"
+        "        assert!(parse_colour_grade(Some(\"cool\")).temperature < 0.0);\n"
+        "        assert!(parse_colour_grade(Some(\"warm\")).temperature > 0.0);\n"
+        "        assert!(parse_colour_grade(Some(\"cinematic\")).contrast > 1.1);\n"
+        "    }\n"
+        "}\n",
+        "planes colour grade test",
+    )
+
+    host = gpu / "host.rs"
+    replace_once(
+        host,
+        "            let exposed = ((crate::planes::exposure_active() && !read_now) || scaled) && !xefg;",
+        "            let exposed = ((crate::planes::exposure_active() && !read_now)\n"
+        "                || (crate::planes::colour_grade_active() && !read_now)\n"
+        "                || scaled)\n"
+        "                && !xefg;",
+        "present draws the scene plane through planes for a colour grade",
+    )
+
+    menu = root / "crates" / "bogdy-hle" / "src" / "menu.rs"
+    replace_once(
+        menu,
+        "    &[\n"
+        "        \"image_preset\", \"bogdy_preset\", \"exposure\", \"gamma\", \"motion_blur\", \"motion_blur_limit\", \"motion_blur_scale\",\n"
+        "        \"depth_of_field\", \"vignette\", \"aim_vignette\", \"dark_edges\", \"heat_haze\",\n"
+        "    ],\n",
+        "    &[\n"
+        "        \"color_grade\", \"image_preset\", \"bogdy_preset\", \"exposure\", \"gamma\", \"motion_blur\", \"motion_blur_limit\",\n"
+        "        \"motion_blur_scale\", \"depth_of_field\", \"vignette\", \"aim_vignette\", \"dark_edges\", \"heat_haze\",\n"
+        "    ],\n",
+        "F10 Image page lists the colour grade row",
     )
 
 

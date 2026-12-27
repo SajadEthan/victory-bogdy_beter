@@ -1,0 +1,9 @@
+{
+  "tag": "cyberpunk-rdna2-core-12",
+  "version": "Core 12",
+  "brand": "cyberpunk-rdna2",
+  "engine": "3.1.1",
+  "launcher_archive": "cyberpunk-rdna2-launcher-standalone-core12.zip",
+  "package": "cyberpunk-rdna2-v3.1.1-windows-x64-x86-64-v3-core12.zip",
+  "commit": "5e931b47a77ee74e7d245376c662619a38113532"
+}

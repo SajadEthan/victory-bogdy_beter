@@ -1,0 +1,45 @@
+name: inspect launcher zip (temp)
+
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/inspect-launcher-zip.yml'
+      - 'cyberpunk-rdna2-launcher-VISUAL-REDESIGN.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List entries and dump launcher XAML
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = (Resolve-Path 'cyberpunk-rdna2-launcher-VISUAL-REDESIGN.zip').Path
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $z = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            foreach ($e in $z.Entries) { Write-Host ("ENTRY " + $e.FullName + " size=" + $e.Length) }
+          } finally { $z.Dispose() }
+          $stage = Join-Path $env:RUNNER_TEMP 'newlauncher'
+          if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+          Expand-Archive -LiteralPath $zip -DestinationPath $stage -Force
+          foreach ($f in @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Extension -ieq '.exe' -or $_.Extension -ieq '.cmd' -or $_.Extension -ieq '.bat' })) {
+            Write-Host ("FILE " + $f.FullName.Substring($stage.Length) + " size=" + $f.Length)
+          }
+          $xamls = @(Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Extension -ieq '.xaml' })
+          Write-Host ("XAML_COUNT=" + $xamls.Count)
+          foreach ($x in $xamls) {
+            $lines = @(Get-Content -LiteralPath $x.FullName)
+            Write-Host ("=== XAML " + $x.FullName.Substring($stage.Length) + " lines=" + $lines.Count + " ===")
+            $to = [Math]::Min($lines.Count - 1, 69)
+            for ($i = 0; $i -le $to; $i++) { Write-Host (([string]($i + 1)).PadLeft(4) + ': ' + $lines[$i]) }
+            Write-Host '=== XAML_END ==='
+          }

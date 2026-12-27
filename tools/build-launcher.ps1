@@ -27,7 +27,7 @@ foreach ($dir in @((Join-Path $fw 'WPF'), $fw)) {
     }
 }
 foreach ($dll in 'PresentationFramework.dll', 'PresentationCore.dll', 'WindowsBase.dll', 'System.Xaml.dll', 'System.Web.Extensions.dll', 'System.IO.Compression.dll', 'System.IO.Compression.FileSystem.dll', 'System.Management.dll') {
-    $matched = @($refs | Where-Object { $_ -like ("*/" + $dll) })
+    $matched = @($refs | Where-Object { $_ -like ("*" + $dll) })
     if ($matched.Count -eq 0) { throw "Required .NET Framework reference not found: $dll" }
 }
 $sources = @(Get-ChildItem -LiteralPath $src -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })

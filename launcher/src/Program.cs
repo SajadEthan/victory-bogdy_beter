@@ -17,6 +17,7 @@ namespace CyberpunkRdna2
         private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
         public static string ExePath = "";
+        static string ExeDir = "";
 
         public static string FindXamlPath()
         {

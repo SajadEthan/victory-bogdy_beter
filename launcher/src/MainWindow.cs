@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -27,7 +28,7 @@ namespace CyberpunkRdna2
         readonly Dictionary<string, TextBlock[]> rowLabels = new Dictionary<string, TextBlock[]>();
         readonly Dictionary<string, string> uiValues = new Dictionary<string, string>();
         readonly Dictionary<string, SettingDef> defsByKey = new Dictionary<string, SettingDef>();
-        readonly Dictionary<string, List<KeyValuePair<string, string>>> presets = Core.Presets();
+        readonly Dictionary<string, PresetDef> presets = Core.Presets();
         readonly List<SettingDef> allDefs = Core.SettingDefs();
         readonly List<SettingDef> advDefs = new List<SettingDef>();
         readonly List<Border> advRowBorders = new List<Border>();

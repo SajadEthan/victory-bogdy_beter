@@ -50,14 +50,14 @@ jobs:
         shell: pwsh
         run: |
           $cloned = $false
-          for ($attempt = 1; $attempt -le 4 -and -not $cloned; $attempt++) {
+          for ($attempt = 1; $attempt -le 6 -and -not $cloned; $attempt++) {
             if (Test-Path -LiteralPath upstream) { Remove-Item -LiteralPath upstream -Recurse -Force }
             git clone --depth 1 --branch src/engine-v3.1.1 https://git.victorybogdy.com/victory-bogdy/victory-bogdy.git upstream
             if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath (Join-Path 'upstream' '.git'))) {
               $cloned = $true
             } else {
               Write-Host "Clone attempt $attempt failed (exit $LASTEXITCODE); retrying..."
-              Start-Sleep -Seconds (10 * $attempt)
+              Start-Sleep -Seconds (15 * $attempt)
             }
           }
           if (-not $cloned) { throw 'Failed to clone upstream engine repository.' }

@@ -1385,6 +1385,7 @@ function Expand-UpdateStagingZip([string]$ZipPath, [string]$StagingDir) {
         }
         Write-Host ('[selftest] expand: extracted=' + [string]$count)
         if ($count -eq 0) { throw 'Update package is empty.' }
+        Write-Host '[selftest] expand: body-done'
     } finally {
         if ($zip) { $zip.Dispose() }
     }
@@ -1396,6 +1397,7 @@ function Expand-UpdateStagingZip([string]$ZipPath, [string]$StagingDir) {
             $sourceRoot = $dirs[0].FullName
         }
     }
+    Write-Host '[selftest] expand: function-end'
     return $sourceRoot
 }
 
@@ -2186,7 +2188,11 @@ function Invoke-SelfTest {
         [IO.Compression.ZipFile]::CreateFromDirectory($pkgSrc, $updZip)
         Mark-Phase 'upd-probe'
         $probeStage = Join-Path $tempBase 'probe-stage'
-        if (-not (Test-UpdateStagingRoot (Expand-UpdateStagingZip $updZip $probeStage))) { throw 'staging validation rejected valid package' }
+        $probeRoot = Expand-UpdateStagingZip $updZip $probeStage
+        Write-Host '[selftest] expand-call-done'
+        if (-not (Test-UpdateStagingRoot $probeRoot)) { throw 'staging validation rejected valid package' }
+        Write-Host '[selftest] staging-check-done'
+        Mark-Phase 'upd-sha'
         $updZipSha = Get-FileSha256 $updZip
         Mark-Phase 'upd-install'
         $updInstall = Install-UpdateFromZip $updZip $updRoot $updState 'Core 7' 'cyberpunk-rdna2-core-8' $updZipSha

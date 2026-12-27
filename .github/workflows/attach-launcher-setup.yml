@@ -1,0 +1,44 @@
+name: attach launcher setup bat
+
+on:
+  push:
+    branches: [ 'cyberpunk-rdna2' ]
+    paths:
+      - '.github/workflows/attach-launcher-setup.yml'
+      - 'Cyberpunk-Launcher-Setup.bat'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cyberpunk-rdna2-attach-setup-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  attach:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Upload Cyberpunk-Launcher-Setup.bat to the releases
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $file = 'Cyberpunk-Launcher-Setup.bat'
+          if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Missing Cyberpunk-Launcher-Setup.bat.' }
+          foreach ($tag in @('cyberpunk-rdna2-core-12', 'cyberpunk-rdna2-launcher-standalone')) {
+            $exists = $false
+            gh release view $tag --json tagName 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { $exists = $true } else { $global:LASTEXITCODE = 0 }
+            if ($exists) {
+              Write-Host "Uploading $file to release $tag"
+              gh release upload $tag $file --clobber
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } else {
+              Write-Host "Release $tag not found; skipped"
+            }
+          }
+          Write-Output ("SETUP_SHA256=" + (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())

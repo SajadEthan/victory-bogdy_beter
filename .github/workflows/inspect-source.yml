@@ -32,5 +32,13 @@ jobs:
           $lines = @(Get-Content -LiteralPath $planes)
           Write-Host ('===PLANES_LINES=' + $lines.Count + '===')
           Write-Host '===PLANES_A_BEGIN==='
-          $lines[0..([Math]::Min(139, $lines.Count - 1))] | ForEach-Object { Write-Host $_ }
+          $lines[139..([Math]::Min(259, $lines.Count - 1))] | ForEach-Object { Write-Host $_ }
           Write-Host '===PLANES_A_END==='
+          Write-Host '===HOST_PLANES==='
+          $hostLines = @(Get-Content -LiteralPath (Join-Path $dest 'crates\bogdy-gpu\src\host.rs'))
+          for ($i = 0; $i -lt $hostLines.Count; $i++) {
+            if ($hostLines[$i] -match 'planes::|exposure_active|colour_grade') {
+              Write-Host (($i + 1).ToString() + ': ' + $hostLines[$i].Trim())
+            }
+          }
+          Write-Host '===HOST_PLANES_END==='
